@@ -27,7 +27,7 @@ sanakenno-next/
         db/                  # 16-table Kysely Database<Schema>, dual SQLite (BEGIN IMMEDIATE) & repo-owned Turso/libSQL dialect (libsql-dialect.ts), pre-commit transient retry policy (retry.ts), unified async 0001-0009 migration runner (async-migrations.ts), deterministic seed
         features/
           health/            # System health & rotation headroom (GET /api/health)
-          puzzle/            # Finnish wordlist engine, DB-persisted precomputed puzzle payloads (`puzzles.computed_data`), daily/slot puzzle RPC & single-query archive (GET /api/archive)
+          puzzle/            # Finnish wordlist engine, DB-persisted precomputed puzzle payloads (`puzzles.computed_data`), daily/slot puzzle RPC & single-query archive with `max_score` and `word_count` (GET /api/archive)
           player-auth/       # Passwordless player Bearer auth, session TTL, atomic single-use 15-min transfer tickets & 6-digit PIN pairing (POST /api/player/auth/transfer/ticket, /create, /use), Resend EU support, sliding-window rate limiters, active device count (GET /api/player/me)
           player-sync/       # Canonical single-table (`player_puzzle_states`) cross-device progress, derived stats, revealed-puzzle freeze, bulk transfer upsert (player-sync-bulk.queries.ts) & preference sync (GET /api/player/sync, POST /api/player/sync/progress, POST /api/player/sync/preferences)
           telemetry/         # Hardened public gameplay telemetry with sliding-window rate limiters & wordlist validation (POST /api/achievement, /api/failed-guess, /api/word-find)
@@ -42,7 +42,7 @@ sanakenno-next/
         pwa.config.ts        # PWA manifest, service worker registration, Workbox runtime caching & vite:preloadError recovery
         features/
           gameplay/          # Core gameplay UI (Honeycomb, WordInput, RankProgress, FoundWords, HintPanels, AnnouncementBanner), announcements, gameplay-effects.ts, offline puzzle cache (storage.ts / usePuzzleQuery.ts), useMidnightRollover, and hybrid state
-          modals/            # Statically bundled player modals (native <dialog> ModalShell, ArchiveModal, PuzzleWordsModal, StatsModal, RulesModal, SettingsModal) and native <details> PrivacySection (GDPR Art. 13 & localStorage disclosure)
+          modals/            # Statically bundled player modals (native <dialog> ModalShell, ArchiveModal, ArchiveCalendar, ArchiveDayPanel, PuzzleWordsModal, StatsModal, RulesModal, SettingsModal, NextPuzzleCountdown) and native <details> PrivacySection (GDPR Art. 13 & localStorage disclosure)
           player-sync/       # Player auth store with debounced sync queue and keepalive, monotonic sync reconciliation, 6-digit PIN SyncModal, ConnectBanner
           theme/             # 6-palette CSS custom property theme system (usePaletteStore, reactive OS matchMedia useThemePreferenceStore, preference-sync, ThemeSelector, ThemeToggle)
         styles/              # CSS custom property design tokens (--color-*, --font-*, @custom-variant dark, @source admin)

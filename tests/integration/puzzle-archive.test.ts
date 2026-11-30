@@ -300,26 +300,42 @@ describe('Daily Puzzle & Archive RPC (Kysely + Hono integration)', () => {
       expect(startEntries.map((e) => e.puzzle_number)).toEqual([1, 4, 3]);
     });
 
-    it('returns archive entries with persisted max_score and lazily persists computed_data when missing', async () => {
+    it('returns archive entries with persisted max_score and word_count, lazily backfilling computed_data when missing', async () => {
+      // Simulate a row that already had max_score populated while computed_data was still NULL
+      await harness.db
+        .updateTable('puzzles')
+        .set({ max_score: 27, computed_data: null })
+        .where('slot', '=', 2)
+        .execute();
+
       const res = await harness.app.request('/api/archive?all=true');
       expect(res.status).toBe(200);
       const entries = (await res.json()) as Array<{
         puzzle_number: number;
         max_score: number;
+        word_count: number;
       }>;
 
       expect(entries.length).toBeGreaterThan(0);
       for (const entry of entries) {
         expect(entry.max_score).toBeGreaterThan(0);
+        expect(entry.word_count).toBeGreaterThan(0);
       }
 
-      const persisted = await harness.db
-        .selectFrom('puzzles')
-        .select(['slot', 'max_score', 'computed_data'])
-        .where('slot', '=', 1)
-        .executeTakeFirstOrThrow();
-      expect(persisted.max_score).toBeGreaterThan(0);
-      expect(persisted.computed_data).toBeTruthy();
+      for (const slot of [1, 2]) {
+        const persisted = await harness.db
+          .selectFrom('puzzles')
+          .select(['slot', 'max_score', 'computed_data'])
+          .where('slot', '=', slot)
+          .executeTakeFirstOrThrow();
+        expect(persisted.max_score).toBeGreaterThan(0);
+        expect(persisted.computed_data).toBeTruthy();
+        const parsed = JSON.parse(persisted.computed_data!) as {
+          hint_data: { word_count: number };
+        };
+        const matchingEntry = entries.find((e) => e.puzzle_number === slot);
+        expect(matchingEntry?.word_count).toBe(parsed.hint_data.word_count);
+      }
     });
   });
 });

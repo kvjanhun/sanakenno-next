@@ -87,8 +87,8 @@ export function ArchiveDayPanel({
             {status.played ? (
               <span
                 className="min-w-0 text-right leading-tight"
-                title={`${status.wordsFound} sanaa, ${status.rank}`}
-                aria-label={`${status.rank}, ${status.wordsFound} sanaa`}
+                title={`${status.wordsFound}/${entry.word_count} sanaa, ${status.rank}`}
+                aria-label={`${status.rank}, ${status.wordsFound}/${entry.word_count} sanaa`}
               >
                 <span
                   className="block truncate font-semibold"
@@ -97,7 +97,7 @@ export function ArchiveDayPanel({
                   {status.rank}
                 </span>
                 <span className="block" style={{ color: 'var(--color-text-tertiary)' }}>
-                  {status.wordsFound} sanaa
+                  {status.wordsFound}/{entry.word_count} sanaa
                 </span>
               </span>
             ) : (

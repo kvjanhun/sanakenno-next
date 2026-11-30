@@ -163,6 +163,7 @@ describe('SettingsModal, ModalShell native <dialog>, and live OS theme reactivit
         center: 'a',
         is_today: true,
         max_score: 100,
+        word_count: 20,
       },
       {
         date: '2026-04-01',
@@ -172,6 +173,7 @@ describe('SettingsModal, ModalShell native <dialog>, and live OS theme reactivit
         center: 'n',
         is_today: false,
         max_score: 80,
+        word_count: 15,
       },
     ];
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(
@@ -217,24 +219,29 @@ describe('SettingsModal, ModalShell native <dialog>, and live OS theme reactivit
     expect(onCloseArchive).toHaveBeenCalledTimes(1);
   });
 
-  it('toggles PrivacySection <details> natively and renders Lucide attribution in SettingsModal Lisenssit', () => {
+  it('toggles PrivacySection <details> natively and houses privacy, footer links, and licenses in one card', () => {
     render(<SettingsModal show={true} onClose={() => {}} />);
 
+    const footerCard = screen.getByTestId('settings-footer-card');
     const summary = screen.getByText('Tietosuoja ja evästeet').closest('summary');
     expect(summary).not.toBeNull();
     const details = summary!.closest('details')!;
+    expect(footerCard).toContainElement(details);
+    expect(footerCard).toContainElement(screen.getByRole('link', { name: 'erez.ac' }));
+    expect(footerCard).toContainElement(screen.getByRole('link', { name: 'GitHub' }));
     expect(details.open).toBe(false);
 
     fireEvent.click(summary!);
     expect(details.open).toBe(true);
 
     const licensesBtn = screen.getByRole('button', { name: 'Lisenssit' });
+    expect(footerCard).toContainElement(licensesBtn);
     expect(licensesBtn).toHaveAttribute('aria-expanded', 'false');
     expect(licensesBtn).toHaveAttribute('aria-controls', 'settings-licenses-panel');
 
     fireEvent.click(licensesBtn);
     expect(licensesBtn).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getByText('Lucide (lucide-react)')).toBeInTheDocument();
+    expect(footerCard).toContainElement(screen.getByText('Lucide (lucide-react)'));
     expect(screen.getByText('ISC')).toBeInTheDocument();
   });
 

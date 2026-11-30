@@ -1,5 +1,5 @@
 import { getHelsinkiDateString, type ArchiveEntry } from '@sanakenno/shared';
-import type { Kysely } from 'kysely';
+import { sql, type Kysely } from 'kysely';
 import type { Database } from '../../db/schema.js';
 import { computePuzzle, parseComputedPuzzleData, type FullPuzzleData } from './wordlist.js';
 
@@ -350,7 +350,17 @@ export async function getArchiveMetadata(
   const [activeRows, epochDateStr] = await Promise.all([
     db
       .selectFrom('puzzles')
-      .select(['slot', 'letters', 'center', 'max_score'])
+      .select([
+        'slot',
+        'letters',
+        'center',
+        'max_score',
+        sql<
+          number | null
+        >`CASE WHEN json_valid(computed_data) THEN json_extract(computed_data, '$.hint_data.word_count') ELSE NULL END`.as(
+          'word_count',
+        ),
+      ])
       .where('is_active', '=', 1)
       .orderBy('slot', 'asc')
       .execute(),
@@ -392,18 +402,22 @@ export async function getArchiveMetadata(
 
     let maxScore =
       row.max_score !== null && row.max_score !== undefined ? Number(row.max_score) : null;
-    if (maxScore === null) {
+    let wordCount =
+      row.word_count !== null && row.word_count !== undefined ? Number(row.word_count) : null;
+    if (maxScore === null || wordCount === null) {
       if (blockedWords === null) {
         blockedWords = await getBlockedWords(db);
       }
       const computed = computePuzzle(row.letters, row.center, blockedWords);
       maxScore = computed.max_score;
+      wordCount = computed.hint_data.word_count;
       missingScoresToUpdate.push({
         slot,
         max_score: maxScore,
         computed_data: JSON.stringify(computed),
       });
       row.max_score = maxScore;
+      row.word_count = wordCount;
     }
 
     const centerNormalized = row.center.trim().toLowerCase();
@@ -417,6 +431,7 @@ export async function getArchiveMetadata(
       center: centerNormalized,
       is_today: daysAgo === 0,
       max_score: maxScore,
+      word_count: wordCount,
     });
   }
 

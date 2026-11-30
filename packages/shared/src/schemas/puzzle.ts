@@ -37,6 +37,7 @@ export const ArchiveEntrySchema = z.object({
   center: z.string().length(1),
   is_today: z.boolean(),
   max_score: z.number().int().nonnegative(),
+  word_count: z.number().int().nonnegative(),
 });
 
 export type ArchiveEntry = z.infer<typeof ArchiveEntrySchema>;

@@ -9,19 +9,15 @@ export interface PaletteSwatchesProps {
   scheme: 'light' | 'dark';
   onSelect: (id: ThemeId) => void;
   itemRole?: 'radio' | 'menuitemradio';
-  swatchSize?: number;
-  labelFontSize?: number;
   compact?: boolean;
 }
 
-/** Shared 6-palette swatch selector used in both ThemeSelector popover and SettingsModal. */
+/** Shared 6-palette rounded-rectangle swatch selector used in ThemeSelector and SettingsModal. */
 export function PaletteSwatches({
   themeId,
   scheme,
   onSelect,
   itemRole = 'radio',
-  swatchSize = 30,
-  labelFontSize = 9.5,
   compact = false,
 }: PaletteSwatchesProps): React.JSX.Element {
   return (
@@ -37,40 +33,24 @@ export function PaletteSwatches({
             aria-checked={selected}
             aria-label={PALETTE_LABELS[id]}
             onClick={() => onSelect(id)}
-            className={`flex flex-col items-center gap-1 bg-transparent border-none cursor-pointer p-0 ${
-              compact ? 'min-w-0 flex-1' : ''
+            className={`flex items-center justify-center rounded-lg cursor-pointer p-0 transition-transform active:scale-95 focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)] ${
+              compact ? 'w-full h-9' : 'w-11 h-8'
             }`}
+            style={{
+              backgroundColor: paletteAccent(id, scheme),
+              border: selected
+                ? '2px solid var(--color-text-primary)'
+                : '1px solid var(--color-border)',
+              boxSizing: 'border-box',
+            }}
           >
-            <span
-              className="flex items-center justify-center rounded-full transition-transform active:scale-95"
-              style={{
-                width: swatchSize,
-                height: swatchSize,
-                backgroundColor: paletteAccent(id, scheme),
-                border: selected
-                  ? '2px solid var(--color-text-primary)'
-                  : '1px solid var(--color-border)',
-                boxSizing: 'border-box',
-              }}
-            >
-              {selected && (
-                <CheckIcon
-                  size={14}
-                  strokeWidth={3}
-                  style={{ color: isMonoDark ? 'black' : 'white' }}
-                />
-              )}
-            </span>
-            <span
-              className={compact ? 'truncate text-center w-full' : undefined}
-              style={{
-                fontSize: labelFontSize,
-                color: 'var(--color-text-primary)',
-                fontWeight: selected ? (compact ? 700 : 600) : 400,
-              }}
-            >
-              {PALETTE_LABELS[id]}
-            </span>
+            {selected && (
+              <CheckIcon
+                size={16}
+                strokeWidth={3}
+                style={{ color: isMonoDark ? 'black' : 'white' }}
+              />
+            )}
           </button>
         );
       })}
@@ -141,7 +121,7 @@ export function ThemeSelector({
         <div
           role="menu"
           aria-label="Väriteema"
-          className="absolute right-0 top-full mt-2 rounded-lg border p-3 shadow-lg"
+          className="absolute right-0 top-full mt-2 rounded-lg border p-2.5 shadow-lg"
           style={{
             zIndex: 80,
             backgroundColor: 'var(--color-bg-primary)',
@@ -149,13 +129,11 @@ export function ThemeSelector({
             boxShadow: '0 12px 30px var(--color-button-shadow)',
           }}
         >
-          <div className="flex items-start gap-3">
+          <div className="flex items-center gap-1.5">
             <PaletteSwatches
               themeId={themeId}
               scheme={scheme}
               itemRole="menuitemradio"
-              swatchSize={32}
-              labelFontSize={11}
               onSelect={(id) => {
                 setThemeId(id);
                 setOpen(false);

@@ -2,20 +2,24 @@ import { useEffect, useState, type ReactNode } from 'react';
 import type { ThemePreference } from '@sanakenno/shared';
 import {
   ChevronDownIcon,
+  ExternalLinkIcon,
+  GitHubIcon,
   LinkIcon,
   MonitorIcon,
   MoonIcon,
+  ScaleIcon,
   SmartphoneIcon,
   SunIcon,
+  UserRoundPenIcon,
   type IconProps,
 } from '../gameplay/icons.js';
-import { msUntilMidnight } from '../gameplay/useMidnightRollover.js';
 import { PaletteSwatches } from '../theme/ThemeSelector.js';
 import { usePaletteStore } from '../theme/usePaletteStore.js';
 import { useThemePreferenceStore } from '../theme/useThemePreferenceStore.js';
 import { useAuthStore } from '../player-sync/useAuthStore.js';
 import { OPEN_LICENSES } from './licenses.js';
 import { ModalShell } from './ModalShell.js';
+import { NextPuzzleCountdown } from './NextPuzzleCountdown.js';
 import { PrivacySection } from './PrivacySection.js';
 
 export interface SettingsModalProps {
@@ -31,21 +35,13 @@ const THEME_CHOICES: readonly {
   label: string;
   icon: (props: IconProps) => React.JSX.Element;
 }[] = [
-  { id: 'system', label: 'Laite', icon: MonitorIcon },
+  { id: 'system', label: 'Automaattinen', icon: MonitorIcon },
   { id: 'light', label: 'Vaalea', icon: SunIcon },
   { id: 'dark', label: 'Tumma', icon: MoonIcon },
 ];
 
-function formatTimeRemaining(ms: number): string {
-  const totalSeconds = Math.max(0, Math.floor(ms / 1000));
-  const hours = Math.floor(totalSeconds / 3600);
-  const minutes = Math.floor((totalSeconds % 3600) / 60);
-  const seconds = totalSeconds % 60;
-  return `${hours.toString().padStart(2, '0')}:${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
-}
-
 /**
- * Render a settings menu modal containing appearance, countdown, and sync options.
+ * Render a settings menu modal containing appearance, countdown, sync, and privacy/license options.
  */
 export function SettingsModal({
   show,
@@ -64,8 +60,6 @@ export function SettingsModal({
   const [isOnline, setIsOnline] = useState<boolean>(() =>
     typeof navigator !== 'undefined' ? navigator.onLine : true,
   );
-  const [timeRemaining, setTimeRemaining] = useState<string>('00:00:00');
-  const [msRemaining, setMsRemaining] = useState<number>(0);
   const [licensesOpen, setLicensesOpen] = useState(false);
 
   useEffect(() => {
@@ -85,18 +79,7 @@ export function SettingsModal({
 
   useEffect(() => {
     if (!show) return;
-
     void useAuthStore.getState().refreshSessionCount();
-
-    const updateTimer = () => {
-      const ms = msUntilMidnight();
-      setMsRemaining(ms);
-      setTimeRemaining(formatTimeRemaining(ms));
-    };
-
-    updateTimer();
-    const interval = window.setInterval(updateTimer, 1000);
-    return () => window.clearInterval(interval);
   }, [show]);
 
   return (
@@ -105,27 +88,7 @@ export function SettingsModal({
       title="Asetukset"
       titleId="settings-modal-title"
       onClose={onClose}
-      headerMeta={
-        <div
-          className="text-[11px] leading-none px-2 py-1 rounded-md border"
-          style={{
-            backgroundColor: 'var(--color-bg-primary)',
-            borderColor: 'var(--color-border)',
-            color: 'var(--color-text-secondary)',
-          }}
-        >
-          Seuraava kenno:{' '}
-          <span
-            className="font-bold font-mono tabular-nums"
-            style={{
-              color:
-                msRemaining < 30 * 60 * 1000 ? 'var(--color-accent)' : 'var(--color-text-primary)',
-            }}
-          >
-            {timeRemaining}
-          </span>
-        </div>
-      }
+      headerMeta={<NextPuzzleCountdown active={show} />}
     >
       <div className="space-y-4">
         <div className="space-y-1.5">
@@ -137,34 +100,24 @@ export function SettingsModal({
           </h3>
 
           <div
-            className="space-y-2.5 p-2.5 rounded-lg"
+            className="space-y-2 p-2.5 rounded-lg"
             style={{ backgroundColor: 'var(--color-bg-secondary)' }}
           >
-            <div
-              role="radiogroup"
-              aria-label="Väriteema"
-              className="flex items-start justify-between gap-1.5"
-            >
+            <div role="radiogroup" aria-label="Väriteema" className="grid grid-cols-6 gap-1.5">
               <PaletteSwatches
                 themeId={themeId}
                 scheme={scheme}
                 onSelect={setThemeId}
                 itemRole="radio"
-                swatchSize={30}
-                labelFontSize={9.5}
                 compact
               />
             </div>
 
-            <div
-              role="radiogroup"
-              aria-label="Teematila"
-              className="grid grid-cols-3 gap-1.5 mt-2.5 pt-2 border-t"
-              style={{ borderColor: 'var(--color-border)' }}
-            >
+            <div role="radiogroup" aria-label="Teematila" className="flex gap-1.5">
               {THEME_CHOICES.map((choice) => {
                 const selected = choice.id === preference;
                 const Icon = choice.icon;
+                const isAuto = choice.id === 'system';
                 return (
                   <button
                     key={choice.id}
@@ -173,15 +126,17 @@ export function SettingsModal({
                     aria-checked={selected}
                     aria-label={choice.label}
                     onClick={() => setPreference(choice.id)}
-                    className="flex min-w-0 items-center justify-center gap-1 rounded-lg border px-1.5 py-1.5 text-xs font-semibold cursor-pointer transition-transform active:scale-95"
+                    className={`${
+                      isAuto ? 'flex-[1.5] shrink-0 px-2.5' : 'flex-1 min-w-0 px-2'
+                    } flex items-center justify-center gap-1 rounded-lg border py-1.5 text-xs font-semibold whitespace-nowrap cursor-pointer transition-transform active:scale-95 focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]`}
                     style={{
                       backgroundColor: selected ? 'var(--color-accent)' : 'var(--color-bg-primary)',
                       borderColor: selected ? 'var(--color-accent-faded)' : 'var(--color-border)',
                       color: selected ? 'var(--color-on-accent)' : 'var(--color-text-primary)',
                     }}
                   >
-                    <Icon size={13} strokeWidth={2.5} />
-                    <span className="truncate">{choice.label}</span>
+                    <Icon size={13} strokeWidth={2.5} className="shrink-0" />
+                    <span>{choice.label}</span>
                   </button>
                 );
               })}
@@ -315,104 +270,149 @@ export function SettingsModal({
           </div>
         </div>
 
-        <PrivacySection />
-
         <div
-          className="flex items-center justify-center gap-2 text-[11px] pt-3 border-t"
-          style={{
-            color: 'var(--color-text-tertiary)',
-            borderColor: 'var(--color-border)',
-          }}
+          data-testid="settings-footer-card"
+          className="p-2.5 rounded-lg space-y-1.5"
+          style={{ backgroundColor: 'var(--color-bg-secondary)' }}
         >
-          <a
-            href="https://erez.ac"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="hover:underline"
-            style={{ color: 'inherit' }}
-          >
-            erez.ac
-          </a>
-          <span aria-hidden="true" style={{ opacity: 0.5 }}>
-            ·
-          </span>
-          <a
-            href="https://github.com/kvjanhun/sanakenno-next"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="hover:underline"
-            style={{ color: 'inherit' }}
-          >
-            GitHub
-          </a>
-          <span aria-hidden="true" style={{ opacity: 0.5 }}>
-            ·
-          </span>
-          <button
-            type="button"
-            aria-expanded={licensesOpen}
-            aria-controls="settings-licenses-panel"
-            onClick={() => setLicensesOpen((v) => !v)}
-            className="inline-flex items-center gap-0.5 bg-transparent border-none cursor-pointer p-0 text-[11px] hover:underline"
-            style={{ color: 'inherit' }}
-          >
-            <span>Lisenssit</span>
-            <ChevronDownIcon
-              size={12}
-              strokeWidth={2.5}
-              style={{
-                transform: licensesOpen ? 'rotate(180deg)' : 'rotate(0deg)',
-                transition: 'transform 0.15s ease',
-              }}
-            />
-          </button>
-        </div>
+          <PrivacySection />
 
-        {licensesOpen && (
-          <div id="settings-licenses-panel" className="space-y-2 pt-1">
-            <p
-              className="text-[9.5px] text-center mb-1.5"
-              style={{ color: 'var(--color-text-secondary)' }}
+          <div
+            className="rounded-lg border"
+            style={{
+              backgroundColor: 'var(--color-bg-primary)',
+              borderColor: 'var(--color-border)',
+            }}
+          >
+            <button
+              type="button"
+              aria-expanded={licensesOpen}
+              aria-controls="settings-licenses-panel"
+              onClick={() => setLicensesOpen((v) => !v)}
+              className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg bg-transparent border-none cursor-pointer text-left focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
+              style={{ color: 'var(--color-text-primary)' }}
             >
-              Sanakenno käyttää seuraavia avoimen lähdekoodin kirjastoja ja aineistoja:
-            </p>
-            <div className="space-y-1 max-h-[160px] overflow-y-auto pr-1">
-              {OPEN_LICENSES.map((entry) => (
-                <div
-                  key={entry.name}
-                  className="flex items-center justify-between gap-4 py-1.5 border-b last:border-b-0"
-                  style={{
-                    borderColor: 'color-mix(in srgb, var(--color-border) 30%, transparent)',
-                  }}
-                >
-                  <div className="min-w-0 flex-1 flex items-baseline gap-1.5">
-                    <a
-                      href={entry.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="font-semibold text-[10.5px] truncate"
-                      style={{ color: 'var(--color-text-primary)' }}
+              <span className="flex items-center gap-2 min-w-0">
+                <ScaleIcon
+                  size={14}
+                  className="shrink-0"
+                  style={{ color: 'var(--color-accent)' }}
+                />
+                <span className="text-xs font-medium truncate">Lisenssit</span>
+              </span>
+              <ChevronDownIcon
+                size={14}
+                strokeWidth={2.5}
+                className="shrink-0"
+                style={{
+                  color: 'var(--color-text-tertiary)',
+                  transform: licensesOpen ? 'rotate(180deg)' : 'rotate(0deg)',
+                  transition: 'transform 0.15s ease',
+                }}
+              />
+            </button>
+
+            {licensesOpen && (
+              <div
+                id="settings-licenses-panel"
+                className="px-3 pb-2.5 pt-2 space-y-2 border-t"
+                style={{ borderColor: 'var(--color-border)' }}
+              >
+                <p className="text-[10px] m-0" style={{ color: 'var(--color-text-secondary)' }}>
+                  Sanakenno käyttää seuraavia avoimen lähdekoodin kirjastoja ja aineistoja:
+                </p>
+                <div className="space-y-1">
+                  {OPEN_LICENSES.map((entry) => (
+                    <div
+                      key={entry.name}
+                      className="flex items-center justify-between gap-4 py-1.5 border-b last:border-b-0"
+                      style={{
+                        borderColor: 'color-mix(in srgb, var(--color-border) 40%, transparent)',
+                      }}
                     >
-                      {entry.name}
-                    </a>
-                    <span
-                      className="text-[8.5px] truncate"
-                      style={{ color: 'var(--color-text-tertiary)' }}
-                    >
-                      {entry.copyright}
-                    </span>
-                  </div>
-                  <span
-                    className="font-mono text-[7.5px] font-bold tracking-wide shrink-0 opacity-80"
-                    style={{ color: 'var(--color-accent)' }}
-                  >
-                    {entry.license}
-                  </span>
+                      <div className="min-w-0 flex-1 flex items-baseline gap-1.5">
+                        <a
+                          href={entry.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="font-semibold text-[10.5px] truncate hover:underline"
+                          style={{ color: 'var(--color-text-primary)' }}
+                        >
+                          {entry.name}
+                        </a>
+                        <span
+                          className="text-[8.5px] truncate"
+                          style={{ color: 'var(--color-text-tertiary)' }}
+                        >
+                          {entry.copyright}
+                        </span>
+                      </div>
+                      <span
+                        className="font-mono text-[7.5px] font-bold tracking-wide shrink-0 opacity-80"
+                        style={{ color: 'var(--color-accent)' }}
+                      >
+                        {entry.license}
+                      </span>
+                    </div>
+                  ))}
                 </div>
-              ))}
-            </div>
+              </div>
+            )}
           </div>
-        )}
+
+          <div className="grid grid-cols-2 gap-1.5">
+            <a
+              href="https://erez.ac"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg border text-xs font-medium no-underline transition-opacity hover:opacity-85 focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
+              style={{
+                backgroundColor: 'var(--color-bg-primary)',
+                borderColor: 'var(--color-border)',
+                color: 'var(--color-text-primary)',
+              }}
+            >
+              <span className="flex items-center gap-2 min-w-0">
+                <UserRoundPenIcon
+                  size={14}
+                  className="shrink-0"
+                  style={{ color: 'var(--color-accent)' }}
+                />
+                <span className="truncate">erez.ac</span>
+              </span>
+              <ExternalLinkIcon
+                size={12}
+                className="shrink-0"
+                style={{ color: 'var(--color-text-tertiary)' }}
+              />
+            </a>
+            <a
+              href="https://github.com/kvjanhun/sanakenno-next"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg border text-xs font-medium no-underline transition-opacity hover:opacity-85 focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
+              style={{
+                backgroundColor: 'var(--color-bg-primary)',
+                borderColor: 'var(--color-border)',
+                color: 'var(--color-text-primary)',
+              }}
+            >
+              <span className="flex items-center gap-2 min-w-0">
+                <GitHubIcon
+                  size={14}
+                  className="shrink-0"
+                  style={{ color: 'var(--color-accent)' }}
+                />
+                <span className="truncate">GitHub</span>
+              </span>
+              <ExternalLinkIcon
+                size={12}
+                className="shrink-0"
+                style={{ color: 'var(--color-text-tertiary)' }}
+              />
+            </a>
+          </div>
+        </div>
       </div>
     </ModalShell>
   );

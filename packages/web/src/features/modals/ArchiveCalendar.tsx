@@ -161,7 +161,7 @@ export function ArchiveCalendar({
               data-testid={`archive-entry-${entry.display_number}`}
               data-date={dateStr}
               aria-pressed={isSelected}
-              aria-label={`${d}. ${formatFinnishMonth(yearMonth.year, yearMonth.monthIndex)}, Kenno #${entry.display_number}${entry.is_today ? ', tänään' : ''}${status.played ? `, ${status.rank}, ${status.wordsFound} sanaa` : ', ei pelattu'}`}
+              aria-label={`${d}. ${formatFinnishMonth(yearMonth.year, yearMonth.monthIndex)}, Kenno #${entry.display_number}${entry.is_today ? ', tänään' : ''}${status.played ? `, ${status.rank}, ${status.wordsFound}/${entry.word_count} sanaa` : ', ei pelattu'}`}
               onClick={() => onSelectEntry(entry)}
               className="h-9 rounded-lg flex flex-col items-center justify-center relative cursor-pointer border-none transition-colors"
               style={{

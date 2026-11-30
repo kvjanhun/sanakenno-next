@@ -48,6 +48,7 @@ const mockArchiveEntries: ArchiveResponse = [
     center: 'a',
     is_today: true,
     max_score: 100,
+    word_count: 18,
   },
   {
     date: '2026-04-01',
@@ -57,6 +58,7 @@ const mockArchiveEntries: ArchiveResponse = [
     center: 'n',
     is_today: false,
     max_score: 80,
+    word_count: 14,
   },
 ];
 
@@ -162,8 +164,13 @@ describe('Spec 04: Theme & Palette Stores, Midnight Rollover, and Player Modals'
       </div>,
     );
 
+    // Palette names are accessible via aria-label on radio/menuitemradio, not rendered visually
+    expect(screen.queryByText('Hehku')).not.toBeInTheDocument();
+    expect(screen.queryByText('Metsä')).not.toBeInTheDocument();
+
     // Open ThemeSelector menu and select Metsä
     fireEvent.click(screen.getByRole('button', { name: 'Valitse väriteema' }));
+    expect(screen.queryByText('Metsä')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('menuitemradio', { name: 'Metsä' }));
     expect(usePaletteStore.getState().themeId).toBe('metsa');
     expect(document.documentElement.getAttribute('data-palette')).toBe('metsa');
@@ -181,6 +188,11 @@ describe('Spec 04: Theme & Palette Stores, Midnight Rollover, and Player Modals'
     fireEvent.click(screen.getByRole('radio', { name: 'Vaalea' }));
     expect(useThemePreferenceStore.getState().preference).toBe('light');
     expect(document.documentElement.getAttribute('data-theme')).toBe('light');
+
+    expect(screen.queryByRole('radio', { name: 'Laite' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('radio', { name: 'Automaattinen' }));
+    expect(useThemePreferenceStore.getState().preference).toBe('system');
+    expect(document.documentElement.getAttribute('data-theme')).toBeNull();
   });
 
   it('renders SettingsModal with single sync management button and dual cloud/device indicator', () => {
@@ -273,7 +285,7 @@ describe('Spec 04: Theme & Palette Stores, Midnight Rollover, and Player Modals'
     fireEvent.click(screen.getByTestId('archive-entry-1'));
     expect(screen.getByText('Kenno #1')).toBeInTheDocument();
     expect(screen.getByText('Sanavalmis')).toBeInTheDocument();
-    expect(screen.getByText(/2 sanaa/)).toBeInTheDocument();
+    expect(screen.getByText('2/14 sanaa')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Pelaa' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Näytä vastaukset' })).toBeInTheDocument();
 
@@ -447,6 +459,10 @@ describe('Spec 04: Theme & Palette Stores, Midnight Rollover, and Player Modals'
     expect(onShare).toHaveBeenCalledTimes(1);
 
     expect(screen.getByText('Pelin säännöt')).toBeInTheDocument();
+    const rulesDialog = screen.getByRole('dialog', { name: 'Pelin säännöt' });
+    expect(rulesDialog.querySelector('[data-modal-header]')?.textContent).toContain(
+      'Seuraava kenno:',
+    );
     expect(screen.getByText('palo-ovi')).toBeInTheDocument();
     expect(screen.getByText('Matriisi:')).toBeInTheDocument();
     expect(screen.getByText('Vihjeet:')).toBeInTheDocument();
@@ -464,12 +480,8 @@ describe('Spec 04: Theme & Palette Stores, Midnight Rollover, and Player Modals'
     expect(screen.getByText(/Seuraava kenno:/).closest('[data-modal-header]')).not.toBeNull();
 
     const licensesTrigger = screen.getByRole('button', { name: 'Lisenssit' });
-    expect(licensesTrigger).toBeInTheDocument();
-
-    // Closed initially
     expect(screen.queryByText(/Sanakenno käyttää seuraavia/)).not.toBeInTheDocument();
 
-    // Expand
     fireEvent.click(licensesTrigger);
     expect(
       screen.getByText('Sanakenno käyttää seuraavia avoimen lähdekoodin kirjastoja ja aineistoja:'),

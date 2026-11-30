@@ -193,7 +193,32 @@ export function buildTargetActionSteps(action?: string): TargetEvalStep[] {
       });
     }
   } else if (action.startsWith('view-archive')) {
-    steps.push({ expression: openDialogScript('Arkisto'), awaitPromise: true, delayAfterMs: 400 });
+    const seedPlayedArchiveDay = `
+      const sampleState = JSON.stringify({
+        foundWords: ['kana', 'aika'],
+        score: 25,
+        hintsUnlocked: [],
+        startedAt: 1000,
+        totalPausedMs: 0,
+        scoreBeforeHints: null,
+      });
+      window.localStorage.setItem('sanakenno_state_1', sampleState);
+      window.localStorage.setItem('sanakenno_state_2', sampleState);
+    `;
+    const waitArchiveEntries = `
+      for (let i = 0; i < 20; i++) {
+        if (document.querySelector('[data-testid^="archive-entry-"]')) break;
+        await new Promise((r) => setTimeout(r, 100));
+      }
+    `;
+    steps.push({
+      expression: `(async () => {
+        ${seedPlayedArchiveDay}
+        await (${openDialogScript('Arkisto', waitArchiveEntries)});
+      })()`,
+      awaitPromise: true,
+      delayAfterMs: 400,
+    });
   } else if (action.startsWith('view-settings')) {
     steps.push({
       expression: openDialogScript('Asetukset'),

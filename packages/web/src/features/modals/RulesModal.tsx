@@ -1,5 +1,6 @@
 import { CheckIcon, CircleHelpIcon, SparklesIcon } from '../gameplay/icons.js';
 import { ModalShell } from './ModalShell.js';
+import { NextPuzzleCountdown } from './NextPuzzleCountdown.js';
 
 export interface RulesModalProps {
   show: boolean;
@@ -11,7 +12,13 @@ export interface RulesModalProps {
  */
 export function RulesModal({ show, onClose }: RulesModalProps): React.JSX.Element {
   return (
-    <ModalShell show={show} title="Pelin säännöt" titleId="rules-modal-title" onClose={onClose}>
+    <ModalShell
+      show={show}
+      title="Pelin säännöt"
+      titleId="rules-modal-title"
+      onClose={onClose}
+      headerMeta={<NextPuzzleCountdown active={show} />}
+    >
       <div className="text-sm space-y-3.5" style={{ color: 'var(--color-text-secondary)' }}>
         <p style={{ color: 'var(--color-text-primary)' }}>
           Tavoitteenasi on löytää mahdollisimman monta sanaa seitsemästä annetusta kirjaimesta.

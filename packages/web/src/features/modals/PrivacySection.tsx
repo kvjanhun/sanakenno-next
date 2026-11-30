@@ -1,56 +1,53 @@
-import { ChevronDownIcon } from '../gameplay/icons.js';
+import { ChevronDownIcon, ShieldIcon } from '../gameplay/icons.js';
 
 /**
- * Collapsible privacy and data management disclosure for SettingsModal using native `<details>`.
+ * Collapsible privacy and data management disclosure tile for SettingsModal using native `<details>`.
  * Informs users about GDPR data controller info, transit logging in Resend,
  * localStorage usage, and erasure rights.
  */
 export function PrivacySection(): React.JSX.Element {
   return (
-    <details className="group space-y-1.5">
+    <details
+      className="group rounded-lg border"
+      style={{
+        backgroundColor: 'var(--color-bg-primary)',
+        borderColor: 'var(--color-border)',
+      }}
+    >
       <summary
-        className="w-full flex items-center justify-between p-2.5 rounded-lg cursor-pointer text-left transition-colors list-none [&::-webkit-details-marker]:hidden"
+        className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg cursor-pointer text-left list-none [&::-webkit-details-marker]:hidden focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
         style={{
-          backgroundColor: 'var(--color-bg-secondary)',
           color: 'var(--color-text-primary)',
         }}
       >
-        <div className="space-y-0.5">
-          <div
-            className="text-xs font-semibold tracking-wide uppercase"
-            style={{ color: 'var(--color-text-secondary)' }}
-          >
-            Tietosuoja ja evästeet
-          </div>
-          <div className="text-[11px]" style={{ color: 'var(--color-text-tertiary)' }}>
-            Mitä tietoja tallennetaan ja miten niitä käsitellään
-          </div>
-        </div>
+        <span className="flex items-center gap-2 min-w-0">
+          <ShieldIcon size={14} className="shrink-0" style={{ color: 'var(--color-accent)' }} />
+          <span className="text-xs font-medium truncate">Tietosuoja ja evästeet</span>
+        </span>
         <ChevronDownIcon
           size={14}
           strokeWidth={2.5}
-          className="transition-transform duration-150 group-open:rotate-180"
+          className="shrink-0 transition-transform duration-150 group-open:rotate-180"
           style={{
-            color: 'var(--color-text-secondary)',
+            color: 'var(--color-text-tertiary)',
           }}
         />
       </summary>
 
       <div
-        className="p-3 rounded-lg space-y-3 text-[11px] leading-relaxed border"
+        className="px-3 pb-3 pt-2.5 space-y-2.5 text-[11px] leading-relaxed border-t"
         style={{
-          backgroundColor: 'var(--color-bg-secondary)',
           borderColor: 'var(--color-border)',
           color: 'var(--color-text-secondary)',
         }}
       >
         <div>
-          <h4
+          <h3
             className="font-semibold m-0 text-[11.5px]"
             style={{ color: 'var(--color-text-primary)' }}
           >
             Rekisterinpitäjä ja tarkoitus
-          </h4>
+          </h3>
           <p className="m-0 mt-0.5">
             Sanakenno on voittoa tavoittelematon avoimen lähdekoodin sanapeli. Tietoja käsitellään
             ainoastaan pelitilanteen tallentamiseen ja synkronoimiseen laitteidesi välillä.
@@ -58,12 +55,12 @@ export function PrivacySection(): React.JSX.Element {
         </div>
 
         <div>
-          <h4
+          <h3
             className="font-semibold m-0 text-[11.5px]"
             style={{ color: 'var(--color-text-primary)' }}
           >
             Sähköpostit ja Resend-palvelu
-          </h4>
+          </h3>
           <p className="m-0 mt-0.5">
             Jos pyydät yhdistämislinkin sähköpostiisi, osoite välitetään Resend-sähköpostipalvelun
             kautta. Sähköpostiosoitteita ei tallenneta Sanakennon tietokantaan. Resend säilyttää
@@ -83,12 +80,12 @@ export function PrivacySection(): React.JSX.Element {
         </div>
 
         <div>
-          <h4
+          <h3
             className="font-semibold m-0 text-[11.5px]"
             style={{ color: 'var(--color-text-primary)' }}
           >
             Selaimen paikallinen muisti (localStorage)
-          </h4>
+          </h3>
           <p className="m-0 mt-0.5">
             Pelin edistyminen, sanalöydöt, tilastot ja ulkoasuasetukset tallennetaan selaimesi
             paikalliseen muistiin (localStorage). Sivusto ei käytä markkinointi- tai
@@ -97,12 +94,12 @@ export function PrivacySection(): React.JSX.Element {
         </div>
 
         <div>
-          <h4
+          <h3
             className="font-semibold m-0 text-[11.5px]"
             style={{ color: 'var(--color-text-primary)' }}
           >
             Tietojen poisto ja omat oikeutesi
-          </h4>
+          </h3>
           <p className="m-0 mt-0.5">
             Voit milloin tahansa poistaa kaikki paikalliset tietosi käyttämällä synkronointivalikon
             toimintoa &quot;Nollaa tämän laitteen pelitiedot&quot; tai tyhjentämällä selaimesi

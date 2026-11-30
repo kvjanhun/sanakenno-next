@@ -47,7 +47,7 @@ export function buildShareText(input: ShareTextInput): string {
     rank === '\u00C4llistytt\u00E4v\u00E4' || rank === 'T\u00E4ysi kenno' ? '\u{1F3C6} ' : '';
 
   return [
-    `Sanakenno \u2014 Kenno #${input.displayNumber}`,
+    `Sanakenno #${input.displayNumber}`,
     `${rankPrefix}${rank} \u00B7 ${input.score}/${input.maxScore} p.`,
     progressBar(input.score, input.maxScore),
     noHintMilestoneLine(input),
