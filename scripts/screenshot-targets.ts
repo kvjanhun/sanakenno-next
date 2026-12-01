@@ -54,6 +54,8 @@ export const SCREENSHOT_TARGETS: readonly ScreenshotTarget[] = [
   mob('mobile-matrix', 'unlock-matrix'),
   mob('mobile-archive', 'view-archive'),
   mob('mobile-archive-light', 'view-archive-light'),
+  mob('mobile-archive-past', 'view-archive-past'),
+  mob('mobile-archive-past-light', 'view-archive-past-light'),
   mob('mobile-stats-achievements', 'view-stats-achievements'),
   mob('mobile-stats-achievements-light', 'view-stats-achievements-light'),
   mob('mobile-stats-achievements-bottom', 'view-stats-achievements-bottom'),
@@ -225,11 +227,15 @@ export function buildTargetActionSteps(action?: string): TargetEvalStep[] {
       window.localStorage.setItem('sanakenno_state_1', sampleState);
       window.localStorage.setItem('sanakenno_state_2', sampleState);
     `;
+    const stepToPastDay = action.includes('past')
+      ? `document.querySelector('button[aria-label="Edellinen kenno"]')?.click();`
+      : '';
     const waitArchiveEntries = `
       for (let i = 0; i < 20; i++) {
         if (document.querySelector('[data-testid^="archive-entry-"]')) break;
         await new Promise((r) => setTimeout(r, 100));
       }
+      ${stepToPastDay}
     `;
     steps.push({
       expression: `(async () => {

@@ -67,7 +67,7 @@ export function RankProgress({
           type="button"
           onClick={onToggleRanks}
           data-testid="rank-button"
-          className="flex items-center gap-1 px-3 py-1 text-sm rounded-lg cursor-pointer border-none rank-pulse"
+          className="flex items-center gap-1 pl-4.5 pr-3 py-1 text-sm rounded-full cursor-pointer border-none rank-pulse"
           style={{
             backgroundColor: 'var(--color-accent)',
             color: 'var(--color-on-accent)',

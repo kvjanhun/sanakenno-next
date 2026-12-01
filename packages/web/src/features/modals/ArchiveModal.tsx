@@ -197,12 +197,11 @@ export function ArchiveModal({
             <button
               type="button"
               onClick={handleJumpToToday}
-              className="text-[11px] px-2.5 py-0.5 rounded-md border cursor-pointer font-semibold transition-opacity hover:opacity-90"
+              className="h-7 px-2.5 rounded-lg border text-xs font-medium cursor-pointer transition-opacity hover:opacity-85 active:scale-95"
               style={{
-                backgroundColor:
-                  'color-mix(in srgb, var(--color-accent) 15%, var(--color-bg-primary))',
-                borderColor: 'color-mix(in srgb, var(--color-accent) 45%, var(--color-border))',
-                color: 'var(--color-accent)',
+                backgroundColor: 'var(--color-bg-primary)',
+                borderColor: 'var(--color-border)',
+                color: 'var(--color-text-primary)',
               }}
             >
               Tänään
