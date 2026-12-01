@@ -29,7 +29,7 @@ export function ArchiveDayPanel({
 
   return (
     <div
-      className="rounded-lg p-2.5 flex flex-col gap-2.5"
+      className="rounded-xl p-2.5 flex flex-col gap-2.5"
       style={{ backgroundColor: 'var(--color-bg-secondary)' }}
     >
       {/* Slim Info Header Row */}

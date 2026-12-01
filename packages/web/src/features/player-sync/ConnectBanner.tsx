@@ -68,10 +68,11 @@ export function ConnectBanner({ token, onClose }: ConnectBannerProps): React.JSX
             type="button"
             onClick={onClose}
             disabled={loading}
-            className="px-4 py-2 rounded text-xs cursor-pointer font-medium"
+            className="px-4 py-2 rounded-lg border text-xs cursor-pointer font-medium"
             style={{
               backgroundColor: 'var(--color-bg-secondary)',
-              color: 'var(--color-text-secondary)',
+              borderColor: 'var(--color-border)',
+              color: 'var(--color-text-primary)',
             }}
           >
             Peruuta
@@ -80,10 +81,10 @@ export function ConnectBanner({ token, onClose }: ConnectBannerProps): React.JSX
             type="button"
             onClick={handleConnect}
             disabled={loading}
-            className="px-4 py-2 rounded text-xs font-semibold cursor-pointer disabled:opacity-50"
+            className="px-4 py-2 rounded-lg border-none text-xs font-semibold cursor-pointer disabled:opacity-50"
             style={{
               backgroundColor: 'var(--color-accent)',
-              color: 'var(--color-bg-primary)',
+              color: 'var(--color-on-accent)',
             }}
           >
             {loading ? 'Yhdistetään...' : 'Yhdistä laite'}

@@ -134,7 +134,7 @@ export function AnnouncementBanner(): React.JSX.Element | null {
         ) : activeAnnouncement.metaPill ? (
           <span
             data-testid="announcement-meta-pill"
-            className="shrink-0 text-xs font-semibold px-2 py-0.5 rounded-full tabular-nums"
+            className="shrink-0 text-xs font-semibold px-2 py-0.5 rounded-md tabular-nums"
             style={{
               background: 'var(--color-bg-secondary)',
               color: 'var(--color-text-secondary)',

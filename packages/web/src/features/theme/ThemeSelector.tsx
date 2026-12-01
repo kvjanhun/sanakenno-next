@@ -41,6 +41,7 @@ export function PaletteSwatches({
               border: selected
                 ? '2px solid var(--color-text-primary)'
                 : '1px solid var(--color-border)',
+              boxShadow: selected ? 'inset 0 0 0 2px var(--color-bg-primary)' : undefined,
               boxSizing: 'border-box',
             }}
           >

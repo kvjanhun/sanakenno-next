@@ -149,7 +149,7 @@ async function connectCdp(chrome: string, port: number, userDataDir: string) {
 }
 
 async function waitForAppReady(cdp: CdpSession): Promise<void> {
-  const expr = `Boolean(!window.__sanakennoReloading && document.querySelector('[data-testid="show-hints-button"]'))`;
+  const expr = `Boolean(!window.__sanakennoReloading && document.querySelector('[data-testid="hint-deck"]'))`;
   for (let i = 0; i < 60; i++) {
     try {
       const res = (await cdp.send('Runtime.evaluate', { expression: expr })) as {
@@ -164,7 +164,19 @@ async function waitForAppReady(cdp: CdpSession): Promise<void> {
   await sleep(250);
 }
 
-async function captureTarget(cdp: CdpSession, target: ScreenshotTarget): Promise<void> {
+function mutatesSyncedHints(action?: string): boolean {
+  return (
+    action === 'unlock-matrix' ||
+    action === 'view-matrix-level1' ||
+    Boolean(action?.startsWith('view-clues-open'))
+  );
+}
+
+async function captureTarget(
+  cdp: CdpSession,
+  target: ScreenshotTarget,
+  resetAuth: boolean,
+): Promise<void> {
   const outPath = path.join(OUT_DIR, `${target.name}.png`);
   console.log(`Capturing ${target.name} (${target.width}x${target.height})...`);
   const scheme = isLightVariantAction(target.action) ? 'light' : 'dark';
@@ -179,7 +191,9 @@ async function captureTarget(cdp: CdpSession, target: ScreenshotTarget): Promise
     features: [{ name: 'prefers-color-scheme', value: scheme }],
   });
   await cdp.send('Runtime.evaluate', {
-    expression: `(() => { const t = localStorage.getItem('sanakenno_auth_token'), k = localStorage.getItem('sanakenno_player_key'); localStorage.clear(); if (t) localStorage.setItem('sanakenno_auth_token', t); if (k) localStorage.setItem('sanakenno_player_key', k); document.documentElement.removeAttribute('data-theme'); document.documentElement.removeAttribute('data-palette'); window.__sanakennoReloading = true; })()`,
+    expression: resetAuth
+      ? `(() => { localStorage.clear(); Storage.prototype.setItem = () => {}; document.documentElement.removeAttribute('data-theme'); document.documentElement.removeAttribute('data-palette'); window.__sanakennoReloading = true; })()`
+      : `(() => { const t = localStorage.getItem('sanakenno_auth_token'), k = localStorage.getItem('sanakenno_player_key'); localStorage.clear(); if (t) localStorage.setItem('sanakenno_auth_token', t); if (k) localStorage.setItem('sanakenno_player_key', k); Storage.prototype.setItem = () => {}; document.documentElement.removeAttribute('data-theme'); document.documentElement.removeAttribute('data-palette'); window.__sanakennoReloading = true; })()`,
   });
   await cdp.send('Page.reload', { ignoreCache: true });
   await waitForAppReady(cdp);
@@ -223,7 +237,11 @@ async function main() {
     await cdp.send('Page.navigate', { url });
     await waitForAppReady(cdp);
     const targets = selectScreenshotTargets(process.argv.slice(2));
-    for (const target of targets) await captureTarget(cdp, target);
+    let authDirty = false;
+    for (const target of targets) {
+      await captureTarget(cdp, target, authDirty);
+      authDirty = mutatesSyncedHints(target.action);
+    }
     console.log(`\nScreenshots ready in ${OUT_DIR}`);
   } finally {
     cdp?.close();

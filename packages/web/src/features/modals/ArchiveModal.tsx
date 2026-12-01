@@ -197,7 +197,7 @@ export function ArchiveModal({
             <button
               type="button"
               onClick={handleJumpToToday}
-              className="text-[11px] px-2.5 py-0.5 rounded-full border cursor-pointer font-semibold transition-opacity hover:opacity-90"
+              className="text-[11px] px-2.5 py-0.5 rounded-md border cursor-pointer font-semibold transition-opacity hover:opacity-90"
               style={{
                 backgroundColor:
                   'color-mix(in srgb, var(--color-accent) 15%, var(--color-bg-primary))',

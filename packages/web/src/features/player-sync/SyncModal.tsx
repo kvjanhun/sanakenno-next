@@ -129,7 +129,7 @@ export function SyncModal({ show, onClose }: SyncModalProps): React.JSX.Element 
           )}
 
           <div
-            className="p-3 rounded-lg space-y-2.5"
+            className="p-3 rounded-xl space-y-2.5"
             style={{ backgroundColor: 'var(--color-bg-secondary)' }}
           >
             <span
@@ -143,7 +143,7 @@ export function SyncModal({ show, onClose }: SyncModalProps): React.JSX.Element 
                 tabIndex={0}
                 role="region"
                 aria-label="Tämän laitteen yhdistämiskoodi"
-                className="flex-1 min-w-0 h-10 px-3 rounded text-sm font-mono font-bold tracking-widest border overflow-x-auto whitespace-nowrap flex items-center justify-center select-all cursor-text focus:outline-none focus:ring-1 focus:ring-[var(--color-accent)]"
+                className="flex-1 min-w-0 h-10 px-3 rounded-lg text-sm font-mono font-bold tracking-widest border overflow-x-auto whitespace-nowrap flex items-center justify-center select-all cursor-text focus:outline-none focus:ring-1 focus:ring-[var(--color-accent)]"
                 style={{
                   backgroundColor: 'var(--color-bg-primary)',
                   borderColor: 'var(--color-border)',
@@ -164,7 +164,7 @@ export function SyncModal({ show, onClose }: SyncModalProps): React.JSX.Element 
                 onClick={() => copyText(ticketData?.code || playerKey || '', 'code')}
                 disabled={isTicketLoading || (!ticketData && !playerKey)}
                 aria-label={copiedTarget === 'code' ? 'Kopioitu!' : 'Kopioi koodi'}
-                className="h-10 px-3 rounded text-xs font-medium cursor-pointer shrink-0 transition-opacity disabled:opacity-50"
+                className="h-10 px-3 rounded-lg border-none text-xs font-semibold cursor-pointer shrink-0 transition-opacity hover:opacity-90 disabled:opacity-50"
                 style={{
                   backgroundColor: 'var(--color-accent)',
                   color: 'var(--color-on-accent)',
@@ -186,15 +186,16 @@ export function SyncModal({ show, onClose }: SyncModalProps): React.JSX.Element 
             <p className="text-[11px] m-0" style={{ color: 'var(--color-text-tertiary)' }}>
               Kertakäyttöinen koodi ja linkki ovat voimassa 15 minuuttia.
             </p>
-            <div className="flex gap-2 pt-0.5">
+            <div className="flex flex-wrap gap-2 pt-0.5">
               {connectUrl && (
                 <button
                   type="button"
                   onClick={() => copyText(connectUrl, 'link')}
                   disabled={isTicketLoading}
-                  className="px-3 py-1.5 rounded text-xs font-medium cursor-pointer transition-opacity disabled:opacity-50"
+                  className="flex-1 px-3 py-2 rounded-lg border text-xs font-medium whitespace-nowrap cursor-pointer transition-opacity hover:opacity-85 disabled:opacity-50"
                   style={{
-                    backgroundColor: 'var(--color-bg-tertiary)',
+                    backgroundColor: 'var(--color-bg-primary)',
+                    borderColor: 'var(--color-border)',
                     color: 'var(--color-text-primary)',
                   }}
                 >
@@ -214,9 +215,10 @@ export function SyncModal({ show, onClose }: SyncModalProps): React.JSX.Element 
               <button
                 type="button"
                 onClick={() => setMode('email')}
-                className="px-3 py-1.5 rounded text-xs font-medium cursor-pointer"
+                className="flex-1 px-3 py-2 rounded-lg border text-xs font-medium whitespace-nowrap cursor-pointer transition-opacity hover:opacity-85"
                 style={{
-                  backgroundColor: 'var(--color-bg-tertiary)',
+                  backgroundColor: 'var(--color-bg-primary)',
+                  borderColor: 'var(--color-border)',
                   color: 'var(--color-text-primary)',
                 }}
               >
@@ -226,7 +228,7 @@ export function SyncModal({ show, onClose }: SyncModalProps): React.JSX.Element 
           </div>
 
           <div
-            className="p-3 rounded-lg space-y-2"
+            className="p-3 rounded-xl space-y-2"
             style={{ backgroundColor: 'var(--color-bg-secondary)' }}
           >
             <span
@@ -244,7 +246,7 @@ export function SyncModal({ show, onClose }: SyncModalProps): React.JSX.Element 
                 placeholder="Esim. 123-456"
                 value={codeInput}
                 onChange={(e) => setCodeInput(e.target.value)}
-                className="flex-1 min-w-0 px-3 py-1.5 rounded text-base sm:text-xs font-mono outline-none border"
+                className="flex-1 min-w-0 px-3 py-1.5 rounded-lg text-base sm:text-xs font-mono border focus:border-[var(--color-accent)]"
                 style={{
                   backgroundColor: 'var(--color-bg-primary)',
                   borderColor: 'var(--color-border)',
@@ -255,7 +257,7 @@ export function SyncModal({ show, onClose }: SyncModalProps): React.JSX.Element 
                 type="button"
                 onClick={handleUseCode}
                 disabled={isLoading || !codeInput.trim()}
-                className="px-3 py-1.5 rounded text-xs font-medium cursor-pointer shrink-0 disabled:opacity-50"
+                className="px-3 py-1.5 rounded-lg border-none text-xs font-semibold cursor-pointer shrink-0 transition-opacity hover:opacity-90 disabled:opacity-50"
                 style={{ backgroundColor: 'var(--color-accent)', color: 'var(--color-on-accent)' }}
               >
                 {isLoading ? 'Yhdistetään...' : 'Yhdistä'}
@@ -310,7 +312,7 @@ export function SyncModal({ show, onClose }: SyncModalProps): React.JSX.Element 
             placeholder="nimi@esimerkki.fi"
             value={emailInput}
             onChange={(e) => setEmailInput(e.target.value)}
-            className="w-full px-3 py-2 rounded text-base sm:text-sm outline-none border"
+            className="w-full px-3 py-2 rounded-lg text-base sm:text-sm border focus:border-[var(--color-accent)]"
             style={{
               backgroundColor: 'var(--color-bg-secondary)',
               borderColor: 'var(--color-border)',
@@ -321,10 +323,11 @@ export function SyncModal({ show, onClose }: SyncModalProps): React.JSX.Element 
             <button
               type="button"
               onClick={() => setMode('options')}
-              className="px-3 py-1.5 rounded text-xs cursor-pointer"
+              className="px-3 py-1.5 rounded-lg border text-xs font-medium cursor-pointer"
               style={{
                 backgroundColor: 'var(--color-bg-secondary)',
-                color: 'var(--color-text-secondary)',
+                borderColor: 'var(--color-border)',
+                color: 'var(--color-text-primary)',
               }}
             >
               Takaisin
@@ -333,8 +336,8 @@ export function SyncModal({ show, onClose }: SyncModalProps): React.JSX.Element 
               type="button"
               onClick={handleSendEmail}
               disabled={isLoading || !emailInput.trim()}
-              className="px-3 py-1.5 rounded text-xs font-medium cursor-pointer disabled:opacity-50"
-              style={{ backgroundColor: 'var(--color-accent)', color: 'var(--color-bg-primary)' }}
+              className="px-3 py-1.5 rounded-lg border-none text-xs font-semibold cursor-pointer disabled:opacity-50"
+              style={{ backgroundColor: 'var(--color-accent)', color: 'var(--color-on-accent)' }}
             >
               {isLoading ? 'Lähetetään...' : 'Lähetä linkki'}
             </button>
@@ -354,8 +357,8 @@ export function SyncModal({ show, onClose }: SyncModalProps): React.JSX.Element 
           <button
             type="button"
             onClick={() => setMode('options')}
-            className="px-4 py-2 rounded text-xs font-medium cursor-pointer"
-            style={{ backgroundColor: 'var(--color-accent)', color: 'var(--color-bg-primary)' }}
+            className="px-4 py-2 rounded-lg border-none text-xs font-semibold cursor-pointer"
+            style={{ backgroundColor: 'var(--color-accent)', color: 'var(--color-on-accent)' }}
           >
             Valmis
           </button>
@@ -381,10 +384,11 @@ export function SyncModal({ show, onClose }: SyncModalProps): React.JSX.Element 
             <button
               type="button"
               onClick={() => setMode('options')}
-              className="px-3 py-1.5 rounded text-xs cursor-pointer"
+              className="px-3 py-1.5 rounded-lg border text-xs font-medium cursor-pointer"
               style={{
                 backgroundColor: 'var(--color-bg-secondary)',
-                color: 'var(--color-text-secondary)',
+                borderColor: 'var(--color-border)',
+                color: 'var(--color-text-primary)',
               }}
             >
               Peruuta
@@ -393,7 +397,7 @@ export function SyncModal({ show, onClose }: SyncModalProps): React.JSX.Element 
               type="button"
               onClick={() => handleUnlink(false)}
               disabled={isLoading}
-              className="px-3 py-1.5 rounded text-xs font-medium cursor-pointer"
+              className="px-3 py-1.5 rounded-lg border-none text-xs font-semibold cursor-pointer"
               style={{
                 backgroundColor: 'var(--color-accent)',
                 color: 'var(--color-on-accent)',
@@ -424,10 +428,11 @@ export function SyncModal({ show, onClose }: SyncModalProps): React.JSX.Element 
             <button
               type="button"
               onClick={() => setMode('options')}
-              className="px-3 py-1.5 rounded text-xs cursor-pointer"
+              className="px-3 py-1.5 rounded-lg border text-xs font-medium cursor-pointer"
               style={{
                 backgroundColor: 'var(--color-bg-secondary)',
-                color: 'var(--color-text-secondary)',
+                borderColor: 'var(--color-border)',
+                color: 'var(--color-text-primary)',
               }}
             >
               Peruuta
@@ -436,10 +441,10 @@ export function SyncModal({ show, onClose }: SyncModalProps): React.JSX.Element 
               type="button"
               onClick={() => handleUnlink(true)}
               disabled={isLoading}
-              className="px-3 py-1.5 rounded text-xs font-medium cursor-pointer"
+              className="px-3 py-1.5 rounded-lg border-none text-xs font-semibold cursor-pointer"
               style={{
                 backgroundColor: 'var(--color-error)',
-                color: 'var(--color-bg-primary)',
+                color: 'var(--color-on-error)',
               }}
             >
               {isLoading ? 'Nollataan...' : 'Nollaa pelitiedot'}

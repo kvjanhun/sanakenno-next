@@ -49,6 +49,8 @@ export const SCREENSHOT_TARGETS: readonly ScreenshotTarget[] = [
   desk('desktop-announcement-achievement', 'view-announcement-achievement'),
   mob('mobile'),
   mob('mobile-light', 'theme-light'),
+  mob('mobile-hints-locked', 'view-hints-locked'),
+  mob('mobile-matrix-level1', 'view-matrix-level1'),
   mob('mobile-matrix', 'unlock-matrix'),
   mob('mobile-archive', 'view-archive'),
   mob('mobile-archive-light', 'view-archive-light'),
@@ -143,7 +145,25 @@ export function buildTargetActionSteps(action?: string): TargetEvalStep[] {
     });
   }
 
-  if (action === 'unlock-matrix') {
+  if (action === 'view-hints-locked') {
+    steps.push({
+      expression: `(async () => {
+        document.querySelector('[data-testid="show-hints-button"]')?.click();
+      })()`,
+      awaitPromise: true,
+      delayAfterMs: 300,
+    });
+  } else if (action === 'view-matrix-level1') {
+    steps.push({
+      expression: `(async () => {
+        document.querySelector('[data-testid="show-hints-button"]')?.click();
+        await new Promise((r) => setTimeout(r, 100));
+        document.querySelector('[data-testid="activate-hints-button"]')?.click();
+      })()`,
+      awaitPromise: true,
+      delayAfterMs: 350,
+    });
+  } else if (action === 'unlock-matrix') {
     steps.push({
       expression: `(async () => {
         document.querySelector('[data-testid="show-hints-button"]')?.click();

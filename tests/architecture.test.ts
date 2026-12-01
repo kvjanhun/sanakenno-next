@@ -172,6 +172,33 @@ describe('Architectural Fitness Guardrails', () => {
     expect(violations).toEqual([]);
   });
 
+  it('requires every var(--color-*) referenced in @sanakenno/web to be defined in tokens.css', () => {
+    const tokensCss = fs.readFileSync(
+      path.join(ROOT, 'packages/web/src/styles/tokens.css'),
+      'utf8',
+    );
+    const definedTokens = new Set<string>();
+    for (const match of tokensCss.matchAll(/(--color-[a-z0-9-]+)\s*:/g)) {
+      definedTokens.add(match[1]!);
+    }
+
+    const webFiles = walkFiles(path.join(ROOT, 'packages/web/src'), ['.ts', '.tsx', '.css']);
+    const missing: string[] = [];
+
+    for (const file of webFiles) {
+      const rel = path.relative(ROOT, file).replaceAll('\\', '/');
+      const content = fs.readFileSync(file, 'utf8');
+      for (const match of content.matchAll(/var\(\s*(--color-[a-z0-9-]+)\s*[,)]/g)) {
+        const token = match[1]!;
+        if (!definedTokens.has(token)) {
+          missing.push(`${rel}: ${token}`);
+        }
+      }
+    }
+
+    expect(missing).toEqual([]);
+  });
+
   it('keeps pinch-to-zoom enabled in packages/web/index.html viewport meta tag', () => {
     const html = fs.readFileSync(path.join(ROOT, 'packages/web/index.html'), 'utf8');
     const viewportMatch = html.match(/<meta\s+name="viewport"\s+content="([^"]+)"/i);

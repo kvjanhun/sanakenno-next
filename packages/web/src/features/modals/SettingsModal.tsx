@@ -100,7 +100,7 @@ export function SettingsModal({
           </h3>
 
           <div
-            className="@container space-y-2 p-2.5 rounded-lg"
+            className="@container space-y-2 p-2.5 rounded-xl"
             style={{ backgroundColor: 'var(--color-bg-secondary)' }}
           >
             <div role="radiogroup" aria-label="Väriteema" className="grid grid-cols-6 gap-1.5">
@@ -159,7 +159,7 @@ export function SettingsModal({
           </h3>
           {syncSlot ?? (
             <div
-              className="p-2.5 rounded-lg space-y-2.5"
+              className="p-2.5 rounded-xl space-y-2.5"
               style={{ backgroundColor: 'var(--color-bg-secondary)' }}
             >
               <div className="space-y-1">
@@ -243,7 +243,7 @@ export function SettingsModal({
             Pelaa sovelluksena
           </h3>
           <div
-            className="p-2.5 rounded-lg"
+            className="p-2.5 rounded-xl"
             style={{ backgroundColor: 'var(--color-bg-secondary)' }}
           >
             <ul
@@ -278,7 +278,7 @@ export function SettingsModal({
 
         <div
           data-testid="settings-footer-card"
-          className="p-2.5 rounded-lg space-y-1.5"
+          className="p-2.5 rounded-xl space-y-1.5"
           style={{ backgroundColor: 'var(--color-bg-secondary)' }}
         >
           <PrivacySection />

@@ -137,7 +137,7 @@ export function StatsModal({
         <div className="flex flex-col gap-2 pb-0.5">
           {/* 1. KAIKKI PELIT — All-Games Master Card */}
           <div
-            className="p-3 rounded-2xl flex flex-col gap-2 transition-all"
+            className="p-3 rounded-xl flex flex-col gap-2 transition-all"
             style={{
               background: 'var(--color-bg-secondary)',
               border: '1px solid var(--color-border)',
@@ -176,7 +176,7 @@ export function StatsModal({
             {/* Compact 3-metric summary */}
             <div
               data-stats-all-summary
-              className="grid grid-cols-3 gap-1 py-1.5 px-2 rounded-xl text-center"
+              className="grid grid-cols-3 gap-1 py-1.5 px-2 rounded-lg text-center"
               style={{
                 background: 'color-mix(in srgb, var(--color-accent) 8%, var(--color-bg-primary))',
                 border:
@@ -263,7 +263,7 @@ export function StatsModal({
             {/* Word and pangram totals */}
             <div
               data-stats-all-totals
-              className="flex flex-col gap-1.5 py-1.5 px-2 rounded-xl"
+              className="flex flex-col gap-1.5 py-1.5 px-2 rounded-lg"
               style={{
                 background: 'color-mix(in srgb, var(--color-accent) 8%, var(--color-bg-primary))',
                 border:
@@ -385,7 +385,7 @@ export function StatsModal({
           {/* 2. ILMAN APUJA — Distinct Hintless Card */}
           <div
             data-stats-section="no-hint"
-            className="p-3 rounded-2xl flex flex-col gap-2 transition-all"
+            className="p-3 rounded-xl flex flex-col gap-2 transition-all"
             style={{
               background: 'var(--color-bg-secondary)',
               border: '1px solid var(--color-border)',
@@ -409,7 +409,7 @@ export function StatsModal({
 
             <div
               data-stats-no-hint-summary
-              className="grid grid-cols-2 gap-1 py-1.5 px-2 rounded-xl text-center"
+              className="grid grid-cols-2 gap-1 py-1.5 px-2 rounded-lg text-center"
               style={{
                 background: 'color-mix(in srgb, var(--color-accent) 8%, var(--color-bg-primary))',
                 border:
@@ -451,7 +451,7 @@ export function StatsModal({
             <button
               type="button"
               onClick={handleShareClick}
-              className="w-full flex items-center justify-center gap-2 py-2 px-4 rounded-xl font-semibold text-xs cursor-pointer border-none transition-opacity hover:opacity-90 mt-0.5"
+              className="w-full flex items-center justify-center gap-2 py-2 px-4 rounded-lg font-semibold text-xs cursor-pointer border-none transition-opacity hover:opacity-90 mt-0.5"
               style={{
                 backgroundColor: 'var(--color-accent)',
                 color: 'var(--color-on-accent)',

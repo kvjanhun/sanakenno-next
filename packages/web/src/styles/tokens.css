@@ -39,6 +39,8 @@
   --color-button-shadow: #1a1a1a26;
   --color-on-accent: #ffffff;
   --color-error: #dc2626;
+  --color-on-error: #ffffff;
+  --color-on-tier: #ffffff;
   --color-rank-notch: color-mix(in srgb, var(--color-on-accent) 45%, transparent);
 
   /* Achievement tier tokens */
@@ -74,6 +76,8 @@
     --color-hex-stroke: #3e3e3e;
     --color-button-shadow: #0000005c;
     --color-error: #f87171;
+    --color-on-error: #1a1a1a;
+    --color-on-tier: #1a1a1a;
     --color-rank-notch: color-mix(in srgb, var(--color-text-primary) 22%, transparent);
     /* Achievement tier tokens */
     --color-tier-bronze: #e08a3c;
@@ -102,6 +106,8 @@
   --color-hex-stroke: #3e3e3e;
   --color-button-shadow: #0000005c;
   --color-error: #f87171;
+  --color-on-error: #1a1a1a;
+  --color-on-tier: #1a1a1a;
   --color-rank-notch: color-mix(in srgb, var(--color-text-primary) 22%, transparent);
   /* Achievement tier tokens */
   --color-tier-bronze: #e08a3c;
@@ -467,7 +473,8 @@ html {
   animation: announcement-slide-down 0.2s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.hex-cell:focus-visible {
+.hex-cell:focus-visible,
+:is(button, a, summary, input):focus-visible {
   outline: 2px solid var(--color-accent);
   outline-offset: 2px;
 }

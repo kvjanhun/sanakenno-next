@@ -23,14 +23,14 @@ export function LevelPips({ level, max = 2 }: { level: number; max?: number }): 
   );
 }
 
-/** Accent outline pill that opens the next level of the active tab. */
+/** Accent outline button that opens the next level of the active tab. */
 export function UpgradeButton({ onClick }: { onClick: () => void }): React.JSX.Element {
   return (
     <button
       type="button"
       data-testid="upgrade-tier-button"
       onClick={onClick}
-      className="cursor-pointer rounded-full px-2.5 py-[2px] text-[11px] font-semibold transition-colors hover:bg-[var(--color-bg-secondary)]"
+      className="cursor-pointer rounded-lg px-3 py-1 text-[11px] font-semibold transition-colors hover:bg-[var(--color-bg-secondary)] active:scale-95"
       style={{
         backgroundColor: 'var(--color-bg-primary)',
         color: 'var(--color-accent)',
@@ -79,7 +79,7 @@ export function LockedHintCard({
           type="button"
           data-testid="activate-hints-button"
           onClick={onUnlock}
-          className="cursor-pointer border-none rounded-full px-4 py-1.5 text-[12px] font-bold transition-opacity hover:opacity-90"
+          className="cursor-pointer border-none rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-opacity hover:opacity-90 active:scale-95"
           style={{ backgroundColor: 'var(--color-accent)', color: 'var(--color-on-accent)' }}
         >
           {buttonLabel}
@@ -130,7 +130,7 @@ export function ClueLockedRow({
         type="button"
         data-testid={buttonTestId ?? 'activate-hints-button'}
         onClick={onUnlock}
-        className="cursor-pointer border-none rounded-full px-2.5 py-0.5 text-[11px] font-bold shrink-0 transition-opacity hover:opacity-90 active:scale-95"
+        className="cursor-pointer border-none rounded-md px-2.5 py-1 text-[11px] font-semibold shrink-0 transition-opacity hover:opacity-90 active:scale-95"
         style={{
           backgroundColor: 'var(--color-accent)',
           color: 'var(--color-on-accent)',

@@ -43,7 +43,7 @@ export function AchievementsList({ stats, streak }: AchievementsListProps): Reac
     <div className="flex flex-col gap-2.5 pb-2" data-testid="achievements-list">
       {/* Redesigned Showcase Header Hero Card */}
       <div
-        className="p-3 rounded-2xl flex flex-col gap-2 transition-all"
+        className="p-3 rounded-xl flex flex-col gap-2 transition-all"
         style={{
           background: 'color-mix(in srgb, var(--color-accent) 8%, var(--color-bg-secondary))',
           border: '1px solid color-mix(in srgb, var(--color-accent) 22%, var(--color-border))',
@@ -79,7 +79,7 @@ export function AchievementsList({ stats, streak }: AchievementsListProps): Reac
           </div>
 
           <div
-            className="flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-sans font-bold tabular-nums"
+            className="flex items-center gap-1 px-2.5 py-0.5 rounded-md text-xs font-sans font-bold tabular-nums"
             style={{
               background: 'var(--color-bg-primary)',
               border: '1px solid var(--color-border)',
@@ -126,7 +126,7 @@ export function AchievementsList({ stats, streak }: AchievementsListProps): Reac
           <div
             key={item.id}
             data-testid={`achievement-card-${item.id}`}
-            className="flex flex-col p-3 rounded-2xl transition-all duration-200"
+            className="flex flex-col p-3 rounded-xl transition-all duration-200"
             style={{
               background: 'var(--color-bg-secondary)',
               border: isMaxCompleted
@@ -251,7 +251,7 @@ export function AchievementsList({ stats, streak }: AchievementsListProps): Reac
                           <CheckIcon
                             size={9}
                             strokeWidth={3.5}
-                            style={{ color: 'var(--color-on-accent)' }}
+                            style={{ color: 'var(--color-on-tier)' }}
                           />
                         ) : (
                           <div
