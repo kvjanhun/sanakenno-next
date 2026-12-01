@@ -100,7 +100,7 @@ export function SettingsModal({
           </h3>
 
           <div
-            className="space-y-2 p-2.5 rounded-lg"
+            className="@container space-y-2 p-2.5 rounded-lg"
             style={{ backgroundColor: 'var(--color-bg-secondary)' }}
           >
             <div role="radiogroup" aria-label="Väriteema" className="grid grid-cols-6 gap-1.5">
@@ -113,7 +113,11 @@ export function SettingsModal({
               />
             </div>
 
-            <div role="radiogroup" aria-label="Teematila" className="flex gap-1.5">
+            <div
+              role="radiogroup"
+              aria-label="Teematila"
+              className="grid grid-cols-2 @[17rem]:flex @[17rem]:flex-wrap gap-1.5"
+            >
               {THEME_CHOICES.map((choice) => {
                 const selected = choice.id === preference;
                 const Icon = choice.icon;
@@ -127,7 +131,9 @@ export function SettingsModal({
                     aria-label={choice.label}
                     onClick={() => setPreference(choice.id)}
                     className={`${
-                      isAuto ? 'flex-[1.5] shrink-0 px-2.5' : 'flex-1 min-w-0 px-2'
+                      isAuto
+                        ? 'col-span-2 @[17rem]:flex-[1.5_0_auto] px-2'
+                        : '@[17rem]:flex-[1_0_auto] px-1.5'
                     } flex items-center justify-center gap-1 rounded-lg border py-1.5 text-xs font-semibold whitespace-nowrap cursor-pointer transition-transform active:scale-95 focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]`}
                     style={{
                       backgroundColor: selected ? 'var(--color-accent)' : 'var(--color-bg-primary)',

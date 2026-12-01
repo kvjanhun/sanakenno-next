@@ -300,12 +300,47 @@ describe('Daily Puzzle & Archive RPC (Kysely + Hono integration)', () => {
       expect(startEntries.map((e) => e.puzzle_number)).toEqual([1, 4, 3]);
     });
 
-    it('returns archive entries with persisted max_score and word_count, lazily backfilling computed_data when missing', async () => {
-      // Simulate a row that already had max_score populated while computed_data was still NULL
+    it('returns archive entries via SQL json_extract fast path and lazily repairs missing or invalid computed_data', async () => {
+      // Advance to day 4 so all 4 active slots are included in ?all=true
+      vi.setSystemTime(new Date('2026-01-04T10:00:00Z'));
+
+      // Slot 1: already precomputed with distinct sentinel values to prove the SQL json_extract fast path skips recomputation
+      await harness.db
+        .updateTable('puzzles')
+        .set({
+          max_score: 99,
+          computed_data: JSON.stringify({
+            words: ['kana'],
+            word_hashes: ['abc'],
+            max_score: 99,
+            hint_data: { word_count: 13, pangram_count: 1 },
+          }),
+        })
+        .where('slot', '=', 1)
+        .execute();
+
+      // Slot 2: stale max_score present while computed_data is NULL
       await harness.db
         .updateTable('puzzles')
         .set({ max_score: 27, computed_data: null })
         .where('slot', '=', 2)
+        .execute();
+
+      // Slot 3: malformed non-JSON computed_data (guarded by json_valid)
+      await harness.db
+        .updateTable('puzzles')
+        .set({ max_score: 40, computed_data: '{not-valid-json' })
+        .where('slot', '=', 3)
+        .execute();
+
+      // Slot 4: valid JSON with non-integer word_count (guarded by json_type)
+      await harness.db
+        .updateTable('puzzles')
+        .set({
+          max_score: 50,
+          computed_data: JSON.stringify({ hint_data: { word_count: 'bad' } }),
+        })
+        .where('slot', '=', 4)
         .execute();
 
       const res = await harness.app.request('/api/archive?all=true');
@@ -316,26 +351,49 @@ describe('Daily Puzzle & Archive RPC (Kysely + Hono integration)', () => {
         word_count: number;
       }>;
 
-      expect(entries.length).toBeGreaterThan(0);
-      for (const entry of entries) {
-        expect(entry.max_score).toBeGreaterThan(0);
-        expect(entry.word_count).toBeGreaterThan(0);
-      }
+      expect(entries).toHaveLength(4);
 
-      for (const slot of [1, 2]) {
+      // Slot 1 served directly from SQL json_extract without overwriting precomputed values
+      const slot1Entry = entries.find((e) => e.puzzle_number === 1);
+      expect(slot1Entry?.max_score).toBe(99);
+      expect(slot1Entry?.word_count).toBe(13);
+
+      // Slots 2, 3, 4 lazily recomputed and persisted with matching max_score and word_count
+      for (const slot of [2, 3, 4]) {
         const persisted = await harness.db
           .selectFrom('puzzles')
           .select(['slot', 'max_score', 'computed_data'])
           .where('slot', '=', slot)
           .executeTakeFirstOrThrow();
-        expect(persisted.max_score).toBeGreaterThan(0);
         expect(persisted.computed_data).toBeTruthy();
         const parsed = JSON.parse(persisted.computed_data!) as {
+          max_score: number;
           hint_data: { word_count: number };
         };
         const matchingEntry = entries.find((e) => e.puzzle_number === slot);
+        expect(persisted.max_score).toBe(parsed.max_score);
+        expect(matchingEntry?.max_score).toBe(parsed.max_score);
         expect(matchingEntry?.word_count).toBe(parsed.hint_data.word_count);
+        expect(matchingEntry?.word_count).toBeGreaterThan(0);
       }
+
+      // Negative integer word_count in valid JSON also triggers lazy repair instead of failing Zod validation
+      await harness.db
+        .updateTable('puzzles')
+        .set({
+          max_score: 50,
+          computed_data: JSON.stringify({ hint_data: { word_count: -5 } }),
+        })
+        .where('slot', '=', 4)
+        .execute();
+
+      const repairRes = await harness.app.request('/api/archive?all=true');
+      expect(repairRes.status).toBe(200);
+      const repairedEntries = (await repairRes.json()) as Array<{
+        puzzle_number: number;
+        word_count: number;
+      }>;
+      expect(repairedEntries.find((e) => e.puzzle_number === 4)?.word_count).toBeGreaterThan(0);
     });
   });
 });

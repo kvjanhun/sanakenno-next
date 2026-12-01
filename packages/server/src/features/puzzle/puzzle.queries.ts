@@ -357,7 +357,7 @@ export async function getArchiveMetadata(
         'max_score',
         sql<
           number | null
-        >`CASE WHEN json_valid(computed_data) THEN json_extract(computed_data, '$.hint_data.word_count') ELSE NULL END`.as(
+        >`CASE WHEN json_valid(computed_data) AND json_type(computed_data, '$.hint_data.word_count') = 'integer' THEN json_extract(computed_data, '$.hint_data.word_count') ELSE NULL END`.as(
           'word_count',
         ),
       ])
@@ -400,10 +400,18 @@ export async function getArchiveMetadata(
     const row = slotToRow.get(slot);
     if (!row) continue;
 
-    let maxScore =
+    const parsedMaxScore =
       row.max_score !== null && row.max_score !== undefined ? Number(row.max_score) : null;
-    let wordCount =
+    let maxScore =
+      parsedMaxScore !== null && Number.isInteger(parsedMaxScore) && parsedMaxScore >= 0
+        ? parsedMaxScore
+        : null;
+    const parsedWordCount =
       row.word_count !== null && row.word_count !== undefined ? Number(row.word_count) : null;
+    let wordCount =
+      parsedWordCount !== null && Number.isInteger(parsedWordCount) && parsedWordCount >= 0
+        ? parsedWordCount
+        : null;
     if (maxScore === null || wordCount === null) {
       if (blockedWords === null) {
         blockedWords = await getBlockedWords(db);

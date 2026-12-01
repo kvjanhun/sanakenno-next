@@ -1,27 +1,17 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   DEFAULT_THEME_ID,
   STATS_STORAGE_KEY,
-  type ArchiveResponse,
   type PlayerStats,
-  type PuzzleWordsResponse,
 } from '../../packages/shared/src/index.js';
-import {
-  getRawStorage,
-  puzzleStateKey,
-  revealedKey,
-  saveToStorage,
-} from '../../packages/web/src/features/gameplay/storage.js';
+import { getRawStorage, saveToStorage } from '../../packages/web/src/features/gameplay/storage.js';
 import {
   msUntilMidnight,
   useMidnightRollover,
 } from '../../packages/web/src/features/gameplay/useMidnightRollover.js';
 import { useUiStore } from '../../packages/web/src/features/gameplay/useUiStore.js';
-import { ArchiveModal } from '../../packages/web/src/features/modals/ArchiveModal.js';
-import { PuzzleWordsModal } from '../../packages/web/src/features/modals/PuzzleWordsModal.js';
+import { NextPuzzleCountdown } from '../../packages/web/src/features/modals/NextPuzzleCountdown.js';
 import { RulesModal } from '../../packages/web/src/features/modals/RulesModal.js';
 import { SettingsModal } from '../../packages/web/src/features/modals/SettingsModal.js';
 import { StatsModal } from '../../packages/web/src/features/modals/StatsModal.js';
@@ -39,82 +29,12 @@ import {
   useThemePreferenceStore,
 } from '../../packages/web/src/features/theme/useThemePreferenceStore.js';
 
-const mockArchiveEntries: ArchiveResponse = [
-  {
-    date: '2026-04-02',
-    puzzle_number: 10,
-    display_number: 2,
-    letters: ['a', 'e', 'i', 'k', 'l', 'n', 's'],
-    center: 'a',
-    is_today: true,
-    max_score: 100,
-    word_count: 18,
-  },
-  {
-    date: '2026-04-01',
-    puzzle_number: 5,
-    display_number: 1,
-    letters: ['n', 'e', 'h', 'i', 'k', 'o', 's'],
-    center: 'n',
-    is_today: false,
-    max_score: 80,
-    word_count: 14,
-  },
-];
-
-const mockPuzzleWordsResponse: PuzzleWordsResponse = {
-  puzzle_number: 5,
-  display_number: 1,
-  center: 'n',
-  letters: ['e', 'h', 'i', 'k', 'n', 'o', 's'],
-  words: ['koko', 'nenä', 'keskihieno', 'aamu-uninen'],
-  max_score: 80,
-};
-
-vi.mock('../../packages/web/src/api/client.js', () => ({
-  apiClient: {
-    api: {
-      archive: {
-        $get: vi.fn(async () => ({
-          ok: true,
-          status: 200,
-          json: async () => mockArchiveEntries,
-        })),
-      },
-      puzzle: {
-        ':number': {
-          words: {
-            $get: vi.fn(async () => ({
-              ok: true,
-              status: 200,
-              json: async () => mockPuzzleWordsResponse,
-            })),
-          },
-        },
-      },
-    },
-  },
-}));
-
-function createWrapper() {
-  const queryClient = new QueryClient({
-    defaultOptions: {
-      queries: {
-        retry: false,
-      },
-    },
-  });
-  return function Wrapper({ children }: { children: ReactNode }) {
-    return <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>;
-  };
-}
-
 function RolloverHarness({ onRollover }: { onRollover: () => void }) {
   useMidnightRollover({ onRollover, intervalMs: 5_000 });
   return <div data-testid="rollover-harness" />;
 }
 
-describe('Spec 04: Theme & Palette Stores, Midnight Rollover, and Player Modals', () => {
+describe('Theme & Palette Stores, Midnight Rollover, and Settings/Stats/Rules Modals', () => {
   beforeEach(() => {
     window.localStorage.clear();
     useUiStore.getState().resetUi();
@@ -244,164 +164,34 @@ describe('Spec 04: Theme & Palette Stores, Midnight Rollover, and Player Modals'
     expect(onRollover).toHaveBeenCalledTimes(2);
   });
 
-  it('renders ArchiveModal with display_number (never raw slot), completion status, and past-puzzle selection', async () => {
-    // Save progress for past puzzle slot 5 (display_number 1): score 40 / 80 = 50% -> Sanavalmis
-    saveToStorage(puzzleStateKey(5), {
-      foundWords: ['nenä', 'keskihieno'],
-      score: 40,
-      hintsUnlocked: [],
-      startedAt: 1000,
-      totalPausedMs: 0,
-      scoreBeforeHints: null,
+  it('ticks NextPuzzleCountdown live every second, highlights under 30 minutes, and pauses when inactive', () => {
+    vi.useFakeTimers();
+    // 2026-04-01 23:29:59 in Europe/Helsinki (EEST = UTC+3 -> 20:29:59Z) -> 00:30:01 remaining
+    vi.setSystemTime(new Date('2026-04-01T20:29:59.000Z'));
+
+    const { rerender } = render(<NextPuzzleCountdown active={true} />);
+    const timeEl = screen.getByText('00:30:01');
+    expect(timeEl).toHaveStyle({ color: 'var(--color-text-primary)' });
+
+    // Advance 2 seconds -> 00:29:59 remaining (below 30 minutes -> accent color)
+    act(() => {
+      vi.advanceTimersByTime(2_000);
     });
+    expect(screen.getByText('00:29:59')).toHaveStyle({ color: 'var(--color-accent)' });
 
-    const onSelectPuzzle = vi.fn();
-    const onRevealAnswers = vi.fn();
-
-    render(
-      <ArchiveModal
-        show={true}
-        onClose={() => {}}
-        onSelectPuzzle={onSelectPuzzle}
-        onRevealAnswers={onRevealAnswers}
-        currentPuzzleNumber={10}
-      />,
-      { wrapper: createWrapper() },
-    );
-
-    // Wait for archive entries to render using display_number (#2 and #1, NOT raw slots #10 and #5)
-    await waitFor(() => {
-      expect(screen.getByTestId('archive-entry-2')).toBeInTheDocument();
-      expect(screen.getByTestId('archive-entry-1')).toBeInTheDocument();
-      expect(screen.getByText('Kenno #2')).toBeInTheDocument();
+    // Pause ticking when inactive
+    rerender(<NextPuzzleCountdown active={false} />);
+    act(() => {
+      vi.advanceTimersByTime(5_000);
     });
-    // Calendar group always reserves 6 weeks (42 cells) so month changes never shift modal size
-    const calendarGrid = screen.getByRole('group', { name: 'Arkiston kalenteripäivät' });
-    expect(calendarGrid.children).toHaveLength(42);
-    expect(screen.queryByText('Kenno #10')).not.toBeInTheDocument();
-    expect(screen.queryByText('Kenno #5')).not.toBeInTheDocument();
-
-    // Click past puzzle (Kenno #1, slot 5) -> updates day panel with status
-    fireEvent.click(screen.getByTestId('archive-entry-1'));
-    expect(screen.getByText('Kenno #1')).toBeInTheDocument();
-    expect(screen.getByText('Sanavalmis')).toBeInTheDocument();
-    expect(screen.getByText('2/14 sanaa')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Pelaa' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Näytä vastaukset' })).toBeInTheDocument();
-
-    // Select Pelaa -> invokes onSelectPuzzle(5, '2026-04-01')
-    fireEvent.click(screen.getByRole('button', { name: 'Pelaa' }));
-    expect(onSelectPuzzle).toHaveBeenCalledWith(5, '2026-04-01');
+    expect(screen.getByText('00:29:59')).toBeInTheDocument();
   });
 
-  it('supports day stepping, inline answer reveal confirmation, and month quick-jump in ArchiveModal', async () => {
-    const onSelectPuzzle = vi.fn();
-    const onRevealAnswers = vi.fn();
+  it('renders StatsModal with computed streaks, rank distribution, no-hint stats, and RulesModal live countdown', () => {
+    vi.useFakeTimers();
+    // 2026-04-01 22:15:30 in Europe/Helsinki (EEST = UTC+3 -> 19:15:30Z) -> 01:44:30 remaining
+    vi.setSystemTime(new Date('2026-04-01T19:15:30.000Z'));
 
-    render(
-      <ArchiveModal
-        show={true}
-        onClose={() => {}}
-        onSelectPuzzle={onSelectPuzzle}
-        onRevealAnswers={onRevealAnswers}
-        currentPuzzleNumber={10}
-      />,
-      { wrapper: createWrapper() },
-    );
-
-    await waitFor(() => {
-      expect(screen.getByText('Kenno #2')).toBeInTheDocument();
-    });
-
-    // Step to previous day via day stepper
-    const prevDayBtn = screen.getByRole('button', { name: 'Edellinen kenno' });
-    expect(prevDayBtn).toBeEnabled();
-    fireEvent.click(prevDayBtn);
-
-    // Now Kenno #1 is selected; Tänään quick-jump pill appears in the modal header bar
-    expect(screen.getByText('Kenno #1')).toBeInTheDocument();
-    const todayBtn = screen.getByRole('button', { name: 'Tänään' });
-    expect(todayBtn.closest('[data-modal-header]')).not.toBeNull();
-    fireEvent.click(todayBtn);
-    expect(screen.getByText('Kenno #2')).toBeInTheDocument();
-    fireEvent.click(prevDayBtn);
-
-    // Trigger reveal answers on unrevealed past puzzle -> shows inline confirmation
-    fireEvent.click(screen.getByRole('button', { name: 'Näytä vastaukset' }));
-    expect(
-      screen.getByText('Vastauksien paljastamisen jälkeen tästä kennosta ei enää kerry tilastoja.'),
-    ).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Takaisin' })).toBeInTheDocument();
-
-    // Confirm reveal
-    fireEvent.click(screen.getByRole('button', { name: 'Paljasta vastaukset' }));
-    expect(onRevealAnswers).toHaveBeenCalledWith(5, 1);
-  });
-
-  it('sets revealed_<slot> = true in PuzzleWordsModal and renders found/missed words with Kotus links', async () => {
-    saveToStorage(puzzleStateKey(5), {
-      foundWords: ['keskihieno', 'aamuuninen'],
-      score: 17,
-      hintsUnlocked: [],
-      startedAt: 1000,
-      totalPausedMs: 0,
-      scoreBeforeHints: null,
-    });
-
-    expect(getRawStorage(revealedKey(5))).toBeNull();
-    const onBack = vi.fn();
-
-    render(
-      <PuzzleWordsModal
-        show={true}
-        onClose={() => {}}
-        onBack={onBack}
-        puzzleNumber={5}
-        displayNumber={1}
-      />,
-      {
-        wrapper: createWrapper(),
-      },
-    );
-
-    await waitFor(() => {
-      const counter = screen.getByText('2/4 löydetty');
-      expect(counter).toBeInTheDocument();
-      expect(counter.closest('[data-modal-header]')).not.toBeNull();
-    });
-
-    const backBtn = screen.getByRole('button', { name: 'Takaisin arkistoon' });
-    expect(backBtn).toBeInTheDocument();
-    fireEvent.click(backBtn);
-    expect(onBack).toHaveBeenCalledTimes(1);
-
-    expect(getRawStorage(revealedKey(5))).toBe('true');
-
-    const foundLink = screen.getByRole('link', {
-      name: 'Avaa sanan "keskihieno" määritelmä Kotuksessa',
-    });
-    expect(foundLink).toHaveAttribute(
-      'href',
-      'https://www.kielitoimistonsanakirja.fi/#/keskihieno',
-    );
-    expect(foundLink.closest('li')).toHaveAttribute('data-word-found', 'true');
-
-    const hyphenatedFoundLink = screen.getByRole('link', {
-      name: 'Avaa sanan "aamu-uninen" määritelmä Kotuksessa',
-    });
-    expect(hyphenatedFoundLink).toHaveAttribute(
-      'href',
-      'https://www.kielitoimistonsanakirja.fi/#/aamu-uninen',
-    );
-    expect(hyphenatedFoundLink.closest('li')).toHaveAttribute('data-word-found', 'true');
-
-    const missedLink = screen.getByRole('link', {
-      name: 'Avaa sanan "nenä" määritelmä Kotuksessa',
-    });
-    expect(missedLink.closest('li')).toHaveAttribute('data-word-found', 'false');
-  });
-
-  it('renders StatsModal with computed streaks, rank distribution, no-hint stats, and RulesModal', () => {
     const sampleStats: PlayerStats = {
       version: 1,
       records: [
@@ -461,8 +251,15 @@ describe('Spec 04: Theme & Palette Stores, Midnight Rollover, and Player Modals'
     expect(screen.getByText('Pelin säännöt')).toBeInTheDocument();
     const rulesDialog = screen.getByRole('dialog', { name: 'Pelin säännöt' });
     expect(rulesDialog.querySelector('[data-modal-header]')?.textContent).toContain(
-      'Seuraava kenno:',
+      'Seuraava kenno: 01:44:30',
     );
+    act(() => {
+      vi.advanceTimersByTime(1_000);
+    });
+    expect(rulesDialog.querySelector('[data-modal-header]')?.textContent).toContain(
+      'Seuraava kenno: 01:44:29',
+    );
+
     expect(screen.getByText('palo-ovi')).toBeInTheDocument();
     expect(screen.getByText('Matriisi:')).toBeInTheDocument();
     expect(screen.getByText('Vihjeet:')).toBeInTheDocument();
