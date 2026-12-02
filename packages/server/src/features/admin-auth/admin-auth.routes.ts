@@ -4,7 +4,7 @@ import argon2 from 'argon2';
 import { Hono, type Context, type Next } from 'hono';
 import { deleteCookie, setCookie } from 'hono/cookie';
 import type { Kysely } from 'kysely';
-import { runImmediateTransactionWithRetry } from '../../db/connection.js';
+import { runImmediateTransactionWithRetry, runSingleWriteWithRetry } from '../../db/connection.js';
 import type { Database } from '../../db/schema.js';
 import { zodErrorHook } from '../../lib/zod-validator.js';
 import { getClientIp, SlidingWindowRateLimiter } from '../player-auth/rate-limiter.js';
@@ -104,7 +104,7 @@ export function createAdminAuthRoutes(db: Kysely<Database>) {
     )
     .post('/logout', authMiddleware, requireCsrf, async (c) => {
       const sessionId = c.get('sessionId');
-      await deleteAdminSession(db, sessionId);
+      await runSingleWriteWithRetry(() => deleteAdminSession(db, sessionId));
       clearSessionCookie(c);
       return c.json({ status: 'ok' as const }, 200);
     })

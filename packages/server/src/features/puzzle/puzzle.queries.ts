@@ -1,44 +1,47 @@
-import { getHelsinkiDateString, type ArchiveEntry } from '@sanakenno/shared';
-import { sql, type Kysely } from 'kysely';
+import type { ArchiveEntry } from '@sanakenno/shared';
+import type { Kysely } from 'kysely';
+import { runSingleWriteWithRetry } from '../../db/connection.js';
 import type { Database } from '../../db/schema.js';
-import { computePuzzle, parseComputedPuzzleData, type FullPuzzleData } from './wordlist.js';
+import {
+  addDaysToIsoDate,
+  computeDaysRemainingInCycle,
+  computePuzzleSlotForDate,
+  getCycleStartIndex,
+  normalizeHelsinkiDate,
+  parseIsoDateUtcMs,
+  parseOuterLetters,
+  type SlotScheduleInfo,
+  type SlotScheduleRelation,
+} from './puzzle-rotation.js';
+import {
+  computePuzzle,
+  parseComputedPuzzleData,
+  type FullPuzzleData,
+  type PuzzleData,
+} from './wordlist.js';
+
+export {
+  computeDaysRemainingInCycle,
+  computePuzzleSlotForDate,
+  type SlotScheduleInfo,
+  type SlotScheduleRelation,
+};
 
 export interface PuzzleRow {
   slot: number;
   letters: string;
   center: string;
   max_score?: number | null;
+  word_count?: number | null;
+  pangram_count?: number | null;
   computed_data?: string | null;
 }
 
-function parseOuterLetters(letters: string, centerNormalized: string): string[] {
-  return letters
-    .split(',')
-    .map((l) => l.trim().toLowerCase())
-    .filter((l) => l.length > 0 && l !== centerNormalized);
-}
-
-function getCycleStartIndex(activeSlots: number[]): number {
-  const startSlot = activeSlots.find((s) => s >= 1) ?? activeSlots[0]!;
-  return activeSlots.indexOf(startSlot);
-}
-
-/**
- * Parse a YYYY-MM-DD date string or Date into a normalized Helsinki YYYY-MM-DD string.
- */
-function normalizeHelsinkiDate(dateInput: string | Date = new Date()): string {
-  if (typeof dateInput === 'string') {
-    if (/^\d{4}-\d{2}-\d{2}$/.test(dateInput)) {
-      return dateInput;
-    }
-    return getHelsinkiDateString(new Date(dateInput));
-  }
-  return getHelsinkiDateString(dateInput);
-}
-
-function parseIsoDateUtcMs(dateStr: string): number {
-  const [year, month, day] = dateStr.split('-').map(Number);
-  return Date.UTC(year ?? 2026, (month ?? 1) - 1, day ?? 1);
+export interface SyncPuzzleData extends PuzzleData {
+  center: string;
+  letters: string[];
+  all_letters: string;
+  slot: number;
 }
 
 /**
@@ -134,40 +137,6 @@ export async function getEpochDate(db: Kysely<Database>): Promise<string> {
   return row?.value ?? '2026-02-24';
 }
 
-/** Purely resolve the active puzzle slot for a calendar date given active slots & epoch. */
-export function computePuzzleSlotForDate(
-  activeSlots: number[],
-  epochDateStr: string,
-  dateInput: string | Date = new Date(),
-): number | null {
-  if (activeSlots.length === 0) return null;
-  const targetDateStr = normalizeHelsinkiDate(dateInput);
-  const daysDiff = Math.round(
-    (parseIsoDateUtcMs(targetDateStr) - parseIsoDateUtcMs(epochDateStr)) / 86_400_000,
-  );
-  const startIndex = getCycleStartIndex(activeSlots);
-  const totalActive = activeSlots.length;
-  const activeIndex = (((startIndex + daysDiff) % totalActive) + totalActive) % totalActive;
-  return activeSlots[activeIndex] ?? null;
-}
-
-/** Purely count fresh puzzle days remaining in the current active cycle (today included). */
-export function computeDaysRemainingInCycle(
-  activeSlots: number[],
-  epochDateStr: string,
-  helsinkiDate: string | Date = new Date(),
-): number {
-  if (activeSlots.length === 0) return 0;
-  const currentSlot = computePuzzleSlotForDate(activeSlots, epochDateStr, helsinkiDate);
-  if (currentSlot === null) return 0;
-  const index = activeSlots.indexOf(currentSlot);
-  if (index === -1) return 0;
-  const startIndex = getCycleStartIndex(activeSlots);
-  const totalActive = activeSlots.length;
-  const cycleOffset = (((index - startIndex) % totalActive) + totalActive) % totalActive;
-  return totalActive - cycleOffset;
-}
-
 /** Resolve the active puzzle slot for a calendar date in Europe/Helsinki. */
 export async function getPuzzleSlotForDate(
   db: Kysely<Database>,
@@ -184,13 +153,6 @@ export async function getDaysRemainingInCycle(
 ): Promise<number> {
   const [activeSlots, epochDateStr] = await Promise.all([getActiveSlots(db), getEpochDate(db)]);
   return computeDaysRemainingInCycle(activeSlots, epochDateStr, helsinkiDate);
-}
-
-export type SlotScheduleRelation = 'past' | 'today' | 'future' | 'inactive';
-
-export interface SlotScheduleInfo {
-  relation: SlotScheduleRelation;
-  activeSlots: number[];
 }
 
 /** Determine a slot's schedule relation alongside the fetched active slots list. */
@@ -226,10 +188,21 @@ export async function getSlotScheduleInfo(
 /**
  * Fetch the raw active puzzle row for a given slot, or null if missing/inactive.
  */
-async function getPuzzleRowBySlot(db: Kysely<Database>, slot: number): Promise<PuzzleRow | null> {
+export async function getPuzzleRowBySlot(
+  db: Kysely<Database>,
+  slot: number,
+): Promise<PuzzleRow | null> {
   const row = await db
     .selectFrom('puzzles')
-    .select(['slot', 'letters', 'center', 'max_score', 'computed_data'])
+    .select([
+      'slot',
+      'letters',
+      'center',
+      'max_score',
+      'word_count',
+      'pangram_count',
+      'computed_data',
+    ])
     .where('slot', '=', slot)
     .where('is_active', '=', 1)
     .executeTakeFirst();
@@ -243,7 +216,95 @@ async function getPuzzleRowBySlot(db: Kysely<Database>, slot: number): Promise<P
     letters: row.letters,
     center: row.center,
     max_score: row.max_score !== null && row.max_score !== undefined ? Number(row.max_score) : null,
+    word_count:
+      row.word_count !== null && row.word_count !== undefined ? Number(row.word_count) : null,
+    pangram_count:
+      row.pangram_count !== null && row.pangram_count !== undefined
+        ? Number(row.pangram_count)
+        : null,
     computed_data: row.computed_data ?? null,
+  };
+}
+
+async function resolveOrBackfillPuzzleData(
+  db: Kysely<Database>,
+  row: PuzzleRow,
+): Promise<PuzzleData> {
+  const precomputed = parseComputedPuzzleData(row.computed_data);
+  if (precomputed) {
+    if (row.max_score === null || row.word_count === null || row.pangram_count === null) {
+      await runSingleWriteWithRetry(() =>
+        db
+          .updateTable('puzzles')
+          .set({
+            max_score: precomputed.max_score,
+            word_count: precomputed.hint_data.word_count,
+            pangram_count: precomputed.hint_data.pangram_count,
+          })
+          .where('slot', '=', row.slot)
+          .where((eb) =>
+            eb.or([
+              eb('max_score', 'is', null),
+              eb('word_count', 'is', null),
+              eb('pangram_count', 'is', null),
+            ]),
+          )
+          .execute(),
+      );
+    }
+    return precomputed;
+  }
+
+  const blockedWords = await getBlockedWords(db);
+  const computed = computePuzzle(row.letters, row.center, blockedWords);
+  const computedJson = JSON.stringify(computed);
+
+  await runSingleWriteWithRetry(() =>
+    db
+      .updateTable('puzzles')
+      .set({
+        max_score: computed.max_score,
+        word_count: computed.hint_data.word_count,
+        pangram_count: computed.hint_data.pangram_count,
+        computed_data: computedJson,
+      })
+      .where('slot', '=', row.slot)
+      .where((eb) =>
+        eb.or([
+          eb('computed_data', 'is', null),
+          eb('word_count', 'is', null),
+          eb('max_score', 'is', null),
+        ]),
+      )
+      .execute(),
+  );
+
+  return computed;
+}
+
+/**
+ * Retrieve precomputed puzzle data for an active slot without querying all active slots.
+ * Used by `POST /api/player/sync/progress`, which does not need `display_number` or `total_puzzles`.
+ */
+export async function getPuzzleForSync(
+  db: Kysely<Database>,
+  slot: number,
+): Promise<SyncPuzzleData | null> {
+  const row = await getPuzzleRowBySlot(db, slot);
+  if (!row) {
+    return null;
+  }
+
+  const centerNormalized = row.center.trim().toLowerCase();
+  const outerLetters = parseOuterLetters(row.letters, centerNormalized);
+  const computed = await resolveOrBackfillPuzzleData(db, row);
+
+  return {
+    center: centerNormalized,
+    letters: outerLetters,
+    all_letters: row.letters,
+    slot: row.slot,
+    ...computed,
   };
 }
 
@@ -256,10 +317,16 @@ export async function getFullPuzzleBySlot(
   db: Kysely<Database>,
   slot: number,
   preloadedActiveSlots?: number[],
+  preloadedRow?: PuzzleRow | null,
 ): Promise<FullPuzzleData | null> {
-  const [row, activeSlots] = preloadedActiveSlots
-    ? [await getPuzzleRowBySlot(db, slot), preloadedActiveSlots]
-    : await Promise.all([getPuzzleRowBySlot(db, slot), getActiveSlots(db)]);
+  const [row, activeSlots] =
+    preloadedActiveSlots !== undefined && preloadedRow !== undefined
+      ? [preloadedRow, preloadedActiveSlots]
+      : preloadedActiveSlots !== undefined
+        ? [await getPuzzleRowBySlot(db, slot), preloadedActiveSlots]
+        : preloadedRow !== undefined
+          ? [preloadedRow, await getActiveSlots(db)]
+          : await Promise.all([getPuzzleRowBySlot(db, slot), getActiveSlots(db)]);
 
   if (!row) {
     return null;
@@ -274,31 +341,7 @@ export async function getFullPuzzleBySlot(
   const totalActive = activeSlots.length;
   const centerNormalized = row.center.trim().toLowerCase();
   const outerLetters = parseOuterLetters(row.letters, centerNormalized);
-
-  const precomputed = parseComputedPuzzleData(row.computed_data);
-  if (precomputed) {
-    return {
-      center: centerNormalized,
-      letters: outerLetters,
-      all_letters: row.letters,
-      slot: row.slot,
-      display_number: displayNumber,
-      total_puzzles: totalActive,
-      ...precomputed,
-    };
-  }
-
-  const blockedWords = await getBlockedWords(db);
-  const computed = computePuzzle(row.letters, row.center, blockedWords);
-
-  await db
-    .updateTable('puzzles')
-    .set({
-      max_score: computed.max_score,
-      computed_data: JSON.stringify(computed),
-    })
-    .where('slot', '=', slot)
-    .execute();
+  const computed = await resolveOrBackfillPuzzleData(db, row);
 
   return {
     center: centerNormalized,
@@ -327,19 +370,7 @@ export async function getFullPuzzleForDate(
 }
 
 /**
- * Add or subtract days from a YYYY-MM-DD ISO date string in UTC.
- */
-function addDaysToIsoDate(dateStr: string, deltaDays: number): string {
-  const [y, m, d] = dateStr.split('-').map(Number);
-  const utc = new Date(Date.UTC(y ?? 2026, (m ?? 1) - 1, (d ?? 1) + deltaDays));
-  const year = utc.getUTCFullYear();
-  const month = String(utc.getUTCMonth() + 1).padStart(2, '0');
-  const day = String(utc.getUTCDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
-}
-
-/**
- * Retrieve high-level archive metadata in a single fast query without wordlist scans or cache pollution.
+ * Retrieve high-level archive metadata from `idx_puzzles_active_meta` without `computed_data` overflow reads.
  * Caps returned days so the archive never walks before `epoch_date` or wraps modulo into future slots.
  */
 export async function getArchiveMetadata(
@@ -350,17 +381,7 @@ export async function getArchiveMetadata(
   const [activeRows, epochDateStr] = await Promise.all([
     db
       .selectFrom('puzzles')
-      .select([
-        'slot',
-        'letters',
-        'center',
-        'max_score',
-        sql<
-          number | null
-        >`CASE WHEN json_valid(computed_data) AND json_type(computed_data, '$.hint_data.word_count') = 'integer' THEN json_extract(computed_data, '$.hint_data.word_count') ELSE NULL END`.as(
-          'word_count',
-        ),
-      ])
+      .select(['slot', 'letters', 'center', 'max_score', 'word_count'])
       .where('is_active', '=', 1)
       .orderBy('slot', 'asc')
       .execute(),
@@ -386,8 +407,13 @@ export async function getArchiveMetadata(
   const days = Math.max(0, Math.min(targetDays, daysSinceEpoch + 1, totalActive));
 
   const entries: ArchiveEntry[] = [];
-  const missingScoresToUpdate: Array<{ slot: number; max_score: number; computed_data: string }> =
-    [];
+  const missingToUpdate: Array<{
+    slot: number;
+    max_score: number;
+    word_count: number;
+    pangram_count: number;
+    computed_data: string;
+  }> = [];
   let blockedWords: string[] | null = null;
 
   for (let daysAgo = 0; daysAgo < days; daysAgo++) {
@@ -419,9 +445,11 @@ export async function getArchiveMetadata(
       const computed = computePuzzle(row.letters, row.center, blockedWords);
       maxScore = computed.max_score;
       wordCount = computed.hint_data.word_count;
-      missingScoresToUpdate.push({
+      missingToUpdate.push({
         slot,
         max_score: maxScore,
+        word_count: wordCount,
+        pangram_count: computed.hint_data.pangram_count,
         computed_data: JSON.stringify(computed),
       });
       row.max_score = maxScore;
@@ -443,14 +471,28 @@ export async function getArchiveMetadata(
     });
   }
 
-  if (missingScoresToUpdate.length > 0) {
-    for (const update of missingScoresToUpdate) {
-      await db
+  for (const update of missingToUpdate) {
+    await runSingleWriteWithRetry(() =>
+      db
         .updateTable('puzzles')
-        .set({ max_score: update.max_score, computed_data: update.computed_data })
+        .set({
+          max_score: update.max_score,
+          word_count: update.word_count,
+          pangram_count: update.pangram_count,
+          computed_data: update.computed_data,
+        })
         .where('slot', '=', update.slot)
-        .execute();
-    }
+        .where((eb) =>
+          eb.or([
+            eb('computed_data', 'is', null),
+            eb('word_count', 'is', null),
+            eb('word_count', '<', 0),
+            eb('max_score', 'is', null),
+            eb('max_score', '<', 0),
+          ]),
+        )
+        .execute(),
+    );
   }
 
   return entries;

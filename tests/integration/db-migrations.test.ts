@@ -12,6 +12,12 @@ import { CURATED_BLOCKED_WORDS } from '../../packages/server/src/db/baseline-sql
 import { createDb } from '../../packages/server/src/db/connection.js';
 import { fetchPlayerData } from '../../packages/server/src/features/player-sync/player-sync.queries.js';
 import { getEpochDate } from '../../packages/server/src/features/puzzle/puzzle.queries.js';
+import {
+  computePuzzle,
+  DEFAULT_SEED_WORDS,
+  getWordlist,
+  setWordlist,
+} from '../../packages/server/src/features/puzzle/wordlist.js';
 
 describe('Database Schema & Async Migrations (integration)', () => {
   const tempFiles: string[] = [];
@@ -225,6 +231,138 @@ describe('Database Schema & Async Migrations (integration)', () => {
       expect(rec99?.longest_word).toBe('kansallinen');
       expect(sync.puzzle_states.find((s) => s.puzzle_number === 99)).toBeUndefined();
     } finally {
+      await db.destroy();
+    }
+  });
+
+  it('migration 0010 backfills scalar counts from computed_data, backfills active NULL rows via postUp without touching inactive rows or custom setWordlist, and creates covering indexes', async () => {
+    const customWords = ['kana', 'aika', 'lasi', 'sana', 'kansallinen'];
+    setWordlist(customWords);
+    const p1 = computePuzzle('a,e,i,k,l,n,s', 'a', []);
+
+    const dbPath = makeTempDbPath();
+    const raw = new SQLite(dbPath);
+    raw.exec(`
+      CREATE TABLE puzzles (
+        slot INTEGER PRIMARY KEY,
+        letters TEXT NOT NULL,
+        center TEXT NOT NULL,
+        is_active INTEGER NOT NULL DEFAULT 1,
+        max_score INTEGER,
+        computed_data TEXT DEFAULT NULL,
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+      );
+      CREATE TABLE blocked_words (id INTEGER PRIMARY KEY AUTOINCREMENT, word TEXT NOT NULL UNIQUE, blocked_at TEXT NOT NULL DEFAULT (datetime('now')));
+      CREATE TABLE achievements (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        puzzle_number INTEGER NOT NULL,
+        rank TEXT NOT NULL,
+        score INTEGER NOT NULL,
+        max_score INTEGER NOT NULL,
+        words_found INTEGER NOT NULL,
+        elapsed_ms INTEGER,
+        session_id TEXT,
+        achieved_at TEXT NOT NULL DEFAULT (datetime('now'))
+      );
+      CREATE TABLE schema_migrations (version TEXT PRIMARY KEY, applied_at TEXT NOT NULL DEFAULT (datetime('now')));
+      INSERT INTO schema_migrations (version) VALUES
+        ('0001-baseline'), ('0002-add-puzzle-max-score'), ('0003-seed-curated-blocked-words'),
+        ('0004-add-player-stats-long-words-and-streak-integrity'), ('0005-add-player-transfer-tickets'),
+        ('0006-add-player-puzzle-state-revealed'), ('0007-cleanup-legacy-schema'),
+        ('0008-add-puzzle-computed-data'), ('0009-consolidate-player-stats-into-puzzle-states');
+    `);
+    const insertStmt = raw.prepare(
+      'INSERT INTO puzzles (slot, letters, center, is_active, max_score, computed_data) VALUES (?, ?, ?, ?, ?, ?)',
+    );
+    // Slot 1: valid computed_data -> single-SQL backfill in up()
+    insertStmt.run(1, 'a,e,i,k,l,n,s', 'a', 1, p1.max_score, JSON.stringify(p1));
+    // Slot 2: non-conforming JSON shape -> left null rather than corrupting columns
+    insertStmt.run(2, 'a,e,i,k,l,n,s', 'a', 1, 10, '{"unexpected":true}');
+    // Slot 3: active NULL computed_data -> backfilled lock-free in postUp() using current wordlist
+    insertStmt.run(3, 'a,e,i,k,l,n,s', 'k', 1, null, null);
+    // Slot 4: soft-deleted NULL computed_data -> untouched by postUp()
+    insertStmt.run(4, 'a,e,i,k,l,n,s', 's', 0, null, null);
+    raw.close();
+
+    const db = await createDb(dbPath);
+    try {
+      // Custom in-memory wordlist must not have been overwritten by loadWordlist()
+      expect(getWordlist().size).toBe(customWords.length);
+
+      const rows = await db
+        .selectFrom('puzzles')
+        .select(['slot', 'is_active', 'max_score', 'word_count', 'pangram_count', 'computed_data'])
+        .orderBy('slot', 'asc')
+        .execute();
+
+      expect(rows[0]).toMatchObject({
+        slot: 1,
+        word_count: p1.hint_data.word_count,
+        pangram_count: p1.hint_data.pangram_count,
+      });
+      expect(rows[1]).toMatchObject({
+        slot: 2,
+        word_count: null,
+        pangram_count: null,
+      });
+
+      const expectedP3 = computePuzzle('a,e,i,k,l,n,s', 'k', []);
+      expect(rows[2]).toMatchObject({
+        slot: 3,
+        max_score: expectedP3.max_score,
+        word_count: expectedP3.hint_data.word_count,
+        pangram_count: expectedP3.hint_data.pangram_count,
+      });
+      expect(rows[2]?.computed_data).toBeTruthy();
+
+      expect(rows[3]).toMatchObject({
+        slot: 4,
+        is_active: 0,
+        max_score: null,
+        word_count: null,
+        pangram_count: null,
+        computed_data: null,
+      });
+
+      // Verify EXPLAIN QUERY PLAN uses covering/analytics indexes
+      const activeSlotsPlan = await sql<{ detail: string }>`
+        EXPLAIN QUERY PLAN SELECT slot FROM puzzles WHERE is_active = 1 ORDER BY slot ASC
+      `.execute(db);
+      expect(
+        activeSlotsPlan.rows.some((r) =>
+          r.detail.includes('USING COVERING INDEX idx_puzzles_active_meta'),
+        ),
+      ).toBe(true);
+
+      const archivePlan = await sql<{ detail: string }>`
+        EXPLAIN QUERY PLAN SELECT slot, letters, center, max_score, word_count FROM puzzles WHERE is_active = 1 ORDER BY slot ASC
+      `.execute(db);
+      expect(
+        archivePlan.rows.some((r) =>
+          r.detail.includes('USING COVERING INDEX idx_puzzles_active_meta'),
+        ),
+      ).toBe(true);
+
+      const schedulePlan = await sql<{ detail: string }>`
+        EXPLAIN QUERY PLAN SELECT slot, letters, center, max_score, word_count, pangram_count FROM puzzles WHERE is_active = 1 ORDER BY slot ASC
+      `.execute(db);
+      expect(
+        schedulePlan.rows.some((r) =>
+          r.detail.includes('USING COVERING INDEX idx_puzzles_active_meta'),
+        ),
+      ).toBe(true);
+
+      const achievementsPlan = await sql<{ detail: string }>`
+        EXPLAIN QUERY PLAN SELECT rank, achieved_at, session_id FROM achievements WHERE achieved_at >= '2026-01-01 00:00:00' ORDER BY achieved_at DESC
+      `.execute(db);
+      expect(
+        achievementsPlan.rows.some((r) =>
+          r.detail.includes('USING INDEX idx_achievements_achieved_at'),
+        ),
+      ).toBe(true);
+    } finally {
+      setWordlist(DEFAULT_SEED_WORDS);
       await db.destroy();
     }
   });

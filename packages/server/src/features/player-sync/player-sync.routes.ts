@@ -6,7 +6,7 @@ import { runImmediateTransactionWithRetry } from '../../db/connection.js';
 import type { Database } from '../../db/schema.js';
 import { zodErrorHook } from '../../lib/zod-validator.js';
 import { requirePlayerAuth, type PlayerVariables } from '../player-auth/player-auth.middleware.js';
-import { getFullPuzzleBySlot } from '../puzzle/puzzle.queries.js';
+import { getPuzzleForSync } from '../puzzle/puzzle.queries.js';
 import {
   fetchPlayerData,
   upsertCanonicalPuzzleProgress,
@@ -32,7 +32,7 @@ export function createPlayerSyncRoutes(db: Kysely<Database>) {
       async (c) => {
         const player = c.get('player');
         const payload = c.req.valid('json');
-        const puzzle = await getFullPuzzleBySlot(db, payload.puzzle_number);
+        const puzzle = await getPuzzleForSync(db, payload.puzzle_number);
 
         await runImmediateTransactionWithRetry(db, async (trx) => {
           await upsertCanonicalPuzzleProgress(trx, player.playerId, payload, puzzle);

@@ -299,8 +299,8 @@ describe('Player Auth & Sync Hardening (Spec 29)', () => {
       }),
     });
     expect(res.status).toBe(200);
-    // Warm cache: 2 parallel queries inside getFullPuzzleBySlot (row + activeSlots), 0 blocked_words scans, and never repeated 3x inside tx
-    expect(executedTables.filter((t) => t === 'puzzles')).toHaveLength(2);
+    // Warm puzzle row: 1 single-row getPuzzleForSync query (no activeSlots scan, 0 blocked_words scans, never repeated inside tx)
+    expect(executedTables.filter((t) => t === 'puzzles')).toHaveLength(1);
     expect(executedTables.filter((t) => t === 'blocked_words')).toHaveLength(0);
   });
 

@@ -24,10 +24,10 @@ sanakenno-next/
       src/
         edge-middleware.ts   # Canonical 302 host redirect (next/www -> sanakenno.fi), hono/secure-headers security headers, zero-DB MAINTENANCE_MODE app & PWA static serving
         lib/                 # Shared server utilities (@hono/zod-validator error hook helper)
-        db/                  # 16-table Kysely Database<Schema>, dual SQLite (BEGIN IMMEDIATE) & repo-owned Turso/libSQL dialect (libsql-dialect.ts), pre-commit transient retry policy (retry.ts), unified async 0001-0009 migration runner (async-migrations.ts), deterministic seed
+        db/                  # 16-table Kysely Database<Schema>, dual SQLite (BEGIN IMMEDIATE) & repo-owned Turso/libSQL dialect (libsql-dialect.ts), pre-commit interactive & single-write transient retry policy (retry.ts), unified async 0001-0010 migration runner with post-commit backfill hooks (async-migrations.ts), deterministic seed
         features/
           health/            # System health & rotation headroom (GET /api/health)
-          puzzle/            # Finnish wordlist engine, DB-persisted precomputed puzzle payloads (`puzzles.computed_data`), daily/slot puzzle RPC & single-query archive with `max_score` and `word_count` (GET /api/archive)
+          puzzle/            # Finnish wordlist engine, DB-persisted precomputed puzzle payloads (`puzzles.computed_data`) + scalar metadata (`max_score`, `word_count`, `pangram_count`) covered by `idx_puzzles_active_meta`, pure rotation helpers (`puzzle-rotation.ts`), daily/slot puzzle RPC & single-query archive (GET /api/archive)
           player-auth/       # Passwordless player Bearer auth, session TTL, atomic single-use 15-min transfer tickets & 6-digit PIN pairing (POST /api/player/auth/transfer/ticket, /create, /use), Resend EU support, sliding-window rate limiters, active device count (GET /api/player/me)
           player-sync/       # Canonical single-table (`player_puzzle_states`) cross-device progress, derived stats, revealed-puzzle freeze, bulk transfer upsert (player-sync-bulk.queries.ts) & preference sync (GET /api/player/sync, POST /api/player/sync/progress, POST /api/player/sync/preferences)
           telemetry/         # Hardened public gameplay telemetry with sliding-window rate limiters & wordlist validation (POST /api/achievement, /api/failed-guess, /api/word-find)

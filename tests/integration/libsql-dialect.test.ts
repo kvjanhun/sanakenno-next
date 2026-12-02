@@ -13,6 +13,7 @@ import {
   checkpointAndDestroyDb,
   initDb,
   runImmediateTransactionWithRetry,
+  runSingleWriteWithRetry,
 } from '../../packages/server/src/db/connection.js';
 import { LibsqlConnection, LibsqlDialect } from '../../packages/server/src/db/libsql-dialect.js';
 import type { Database } from '../../packages/server/src/db/schema.js';
@@ -383,6 +384,57 @@ describe('LibsqlDialect & Async Migrations Integration', () => {
       expect(closedAttempts).toBe(1);
     } finally {
       await checkpointAndDestroyDb(db, engine);
+    }
+  });
+
+  it('runSingleWriteWithRetry retries pre-commit transient errors without opening an interactive transaction and skips HRANA_CLOSED_ERROR', async () => {
+    const client = createClient({ url: ':memory:' });
+    const txSpy = vi.spyOn(client, 'transaction');
+    const db = new Kysely<Database>({
+      dialect: new LibsqlDialect({ client }),
+    });
+
+    try {
+      await runMigrationsAsync(db);
+      txSpy.mockClear();
+
+      for (const code of ['SQLITE_BUSY', 'HRANA_STREAM_EXPIRED']) {
+        let attempts = 0;
+        await runSingleWriteWithRetry(
+          async () => {
+            attempts += 1;
+            if (attempts === 1) {
+              const err = new Error(`transient ${code}`) as Error & { code: string };
+              err.code = code;
+              throw err;
+            }
+            await db
+              .insertInto('config')
+              .values({ key: `single_${code}`, value: 'ok' })
+              .execute();
+          },
+          { maxRetries: 3, retryDelayMs: 1 },
+        );
+        expect(attempts).toBe(2);
+      }
+
+      expect(txSpy).not.toHaveBeenCalled();
+
+      let closedAttempts = 0;
+      await expect(
+        runSingleWriteWithRetry(
+          async () => {
+            closedAttempts += 1;
+            const err = new Error('Hrana transport dropped') as Error & { code: string };
+            err.code = 'HRANA_CLOSED_ERROR';
+            throw err;
+          },
+          { maxRetries: 3, retryDelayMs: 1 },
+        ),
+      ).rejects.toThrow('Hrana transport dropped');
+      expect(closedAttempts).toBe(1);
+    } finally {
+      await checkpointAndDestroyDb(db, 'kysely-libsql');
     }
   });
 });

@@ -6,6 +6,8 @@ export interface PuzzlesTable {
   center: string;
   is_active: Generated<number>;
   max_score: Generated<number | null>;
+  word_count: Generated<number | null>;
+  pangram_count: Generated<number | null>;
   computed_data: Generated<string | null>;
   created_at: Generated<string>;
   updated_at: Generated<string>;

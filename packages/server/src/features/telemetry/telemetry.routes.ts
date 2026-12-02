@@ -7,7 +7,7 @@ import {
 } from '@sanakenno/shared';
 import { Hono, type Context, type Next } from 'hono';
 import type { Kysely } from 'kysely';
-import { runImmediateTransactionWithRetry } from '../../db/connection.js';
+import { runSingleWriteWithRetry } from '../../db/connection.js';
 import type { Database } from '../../db/schema.js';
 import { zodErrorHook } from '../../lib/zod-validator.js';
 import {
@@ -106,7 +106,7 @@ export function createAchievementRoutes(db: Kysely<Database>) {
         return c.json({ error: 'Valittua peliä ei löydy tai se ei ole aktiivinen' }, 404);
       }
 
-      await runImmediateTransactionWithRetry(db, (trx) => insertAchievement(trx, payload));
+      await runSingleWriteWithRetry(() => insertAchievement(db, payload));
 
       return c.json({ status: 'recorded' as const }, 201);
     },
@@ -175,7 +175,7 @@ export function createFailedGuessRoutes(db: Kysely<Database>) {
         return c.json({ error: 'Sana on jo ratkaisulistalla' }, 400);
       }
 
-      await runImmediateTransactionWithRetry(db, (trx) => upsertFailedGuess(trx, normalized, date));
+      await runSingleWriteWithRetry(() => upsertFailedGuess(db, normalized, date));
 
       return c.json({ ok: true as const }, 200);
     },
@@ -226,9 +226,7 @@ export function createWordFindRoutes(db: Kysely<Database>) {
         return c.json({ error: 'Sana ei kuulu peliin' }, 400);
       }
 
-      await runImmediateTransactionWithRetry(db, (trx) =>
-        upsertWordFind(trx, normalized, puzzle_number),
-      );
+      await runSingleWriteWithRetry(() => upsertWordFind(db, normalized, puzzle_number));
 
       return c.json({ ok: true as const }, 200);
     },

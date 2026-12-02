@@ -268,5 +268,70 @@ describe('Public Telemetry Endpoints (Kysely + Hono integration)', () => {
       });
       expect(blockedRes.status).toBe(429);
     });
+
+    it('executes achievement, failed-guess, and word-find writes as single statements without interactive BEGIN IMMEDIATE transactions', async () => {
+      const p1 = (await harness.db
+        .selectFrom('puzzles')
+        .selectAll()
+        .where('slot', '=', 1)
+        .executeTakeFirstOrThrow())!;
+      expect(p1.slot).toBe(1);
+
+      await harness.db
+        .insertInto('config')
+        .values({ key: 'epoch_date', value: '2026-01-01' })
+        .onConflict((oc) => oc.column('key').doUpdateSet({ value: '2026-01-01' }))
+        .execute();
+
+      const executedSql: string[] = [];
+      const spiedDb = harness.db.withPlugin({
+        transformQuery: (args) => args.node,
+        transformResult: (args) => Promise.resolve(args.result),
+      });
+      const executor = spiedDb.getExecutor();
+      const origExecute = executor.executeQuery.bind(executor);
+      executor.executeQuery = async (compiledQuery, queryId) => {
+        executedSql.push(compiledQuery.sql);
+        return origExecute(compiledQuery, queryId);
+      };
+      const spiedApp = createApp(spiedDb);
+
+      // Warm slot 1 computed_data first
+      await spiedApp.request('/api/word-find', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ word: 'kana', puzzle_number: 1 }),
+      });
+      executedSql.length = 0;
+
+      const achRes = await spiedApp.request('/api/achievement', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          puzzle_number: 1,
+          rank: 'Onnistuja',
+          score: 20,
+          max_score: 27,
+          words_found: 5,
+        }),
+      });
+      expect(achRes.status).toBe(201);
+
+      const fgRes = await spiedApp.request('/api/failed-guess', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ word: 'kasa', date: '2026-01-01' }),
+      });
+      expect(fgRes.status).toBe(200);
+
+      const wfRes = await spiedApp.request('/api/word-find', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ word: 'kana', puzzle_number: 1 }),
+      });
+      expect(wfRes.status).toBe(200);
+
+      expect(executedSql.some((s) => /begin\s+immediate/i.test(s))).toBe(false);
+    });
   });
 });

@@ -13,7 +13,7 @@ import {
   securityHeaders,
   type AdminVariables,
 } from '../admin-auth/admin-auth.middleware.js';
-import { getFullPuzzleBySlot, getSlotByDisplayNumber } from '../puzzle/puzzle.queries.js';
+import { getActiveSlots, getFullPuzzleBySlot } from '../puzzle/puzzle.queries.js';
 import {
   getAchievementRows,
   getFailedGuessRows,
@@ -58,13 +58,15 @@ export function createAdminAnalyticsRoutes(db: Kysely<Database>) {
       const rawDisplayNumber = q.display_number;
 
       let slot: number | null = null;
+      let preloadedActiveSlots: number[] | undefined;
 
       if (rawDisplayNumber !== undefined && rawDisplayNumber !== '') {
         const dispNum = Number(rawDisplayNumber);
         if (!Number.isInteger(dispNum) || dispNum < 1) {
           return c.json({ error: 'Virheellinen display_number' }, 400);
         }
-        slot = await getSlotByDisplayNumber(db, dispNum);
+        preloadedActiveSlots = await getActiveSlots(db);
+        slot = preloadedActiveSlots[dispNum - 1] ?? null;
         if (slot === null) {
           return c.json({ error: 'Peliä ei löydy' }, 404);
         }
@@ -78,12 +80,13 @@ export function createAdminAnalyticsRoutes(db: Kysely<Database>) {
         return c.json({ error: 'puzzle_number tai display_number vaaditaan' }, 400);
       }
 
-      const puzzle = await getFullPuzzleBySlot(db, slot);
+      const [puzzle, findRows] = await Promise.all([
+        getFullPuzzleBySlot(db, slot, preloadedActiveSlots),
+        getWordFindRows(db, slot),
+      ]);
       if (!puzzle) {
         return c.json({ error: 'Peliä ei löydy' }, 404);
       }
-
-      const findRows = await getWordFindRows(db, slot);
       const countsByWord = new Map(findRows.map((r) => [r.word, r.count]));
 
       const words = puzzle.words

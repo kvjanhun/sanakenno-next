@@ -8,6 +8,8 @@ export const BASELINE_STATEMENTS: readonly string[] = [
     center        TEXT NOT NULL,
     is_active     INTEGER NOT NULL DEFAULT 1,
     max_score     INTEGER,
+    word_count    INTEGER DEFAULT NULL,
+    pangram_count INTEGER DEFAULT NULL,
     computed_data TEXT DEFAULT NULL,
     created_at    TEXT NOT NULL DEFAULT (datetime('now')),
     updated_at    TEXT NOT NULL DEFAULT (datetime('now'))
@@ -28,6 +30,8 @@ export const BASELINE_STATEMENTS: readonly string[] = [
     session_id      TEXT,
     achieved_at     TEXT NOT NULL DEFAULT (datetime('now'))
 )`,
+  `CREATE INDEX IF NOT EXISTS idx_achievements_achieved_at
+    ON achievements(achieved_at)`,
   `CREATE TABLE IF NOT EXISTS combinations (
     letters         TEXT PRIMARY KEY,
     total_pangrams  INTEGER NOT NULL,

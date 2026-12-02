@@ -22,11 +22,10 @@ import {
 } from '../admin-auth/admin-auth.middleware.js';
 import { insertAdminLog } from '../admin-auth/admin-auth.queries.js';
 import {
+  computePuzzleSlotForDate,
   getActiveSlots,
   getBlockedWords,
-  getDisplayNumber,
-  getPuzzleSlotForDate,
-  getSlotByDisplayNumber,
+  getEpochDate,
   nextFreeSlot,
   totalPuzzles,
 } from '../puzzle/puzzle.queries.js';
@@ -35,9 +34,9 @@ import { computePuzzle, computeVariations, FINNISH_LETTERS } from '../puzzle/wor
 import {
   buildAdminSchedule,
   deleteBlockedWord,
+  deriveNeighbourSlotsFromActive,
   findDuplicateConflicts,
   getBlockedWordsList,
-  getNeighbourSlots,
   getPuzzleBySlot,
   insertBlockedWord,
   insertOrUpdatePuzzle,
@@ -160,8 +159,10 @@ export function createAdminPuzzleRoutes(db: Kysely<Database>) {
         }
 
         const targetSlot = saveResult.targetSlot;
-        const displayNumber = (await getDisplayNumber(db, targetSlot)) ?? targetSlot + 1;
-        const total = await totalPuzzles(db);
+        const activeSlots = await getActiveSlots(db);
+        const activeIndex = activeSlots.indexOf(targetSlot);
+        const displayNumber = activeIndex === -1 ? targetSlot + 1 : activeIndex + 1;
+        const total = activeSlots.length;
 
         return c.json(
           {
@@ -262,15 +263,19 @@ export function createAdminPuzzleRoutes(db: Kysely<Database>) {
       },
     )
     .get('/puzzle/slots', async (c) => {
-      const slots = await getActiveSlots(db);
-      const total = await totalPuzzles(db);
-      const todaySlot = await getPuzzleSlotForDate(db);
+      const [slots, epochDate] = await Promise.all([getActiveSlots(db), getEpochDate(db)]);
+      const todaySlot = computePuzzleSlotForDate(slots, epochDate);
       const mapped = slots.map((slot, index) => ({
         slot,
         display_number: index + 1,
       }));
       return c.json(
-        { slots: mapped, active_slots: slots, total_puzzles: total, today_slot: todaySlot },
+        {
+          slots: mapped,
+          active_slots: slots,
+          total_puzzles: slots.length,
+          today_slot: todaySlot,
+        },
         200,
       );
     })
@@ -280,28 +285,36 @@ export function createAdminPuzzleRoutes(db: Kysely<Database>) {
       const displayStr = query.display_number;
       const lettersParam = query.letters;
 
-      const blocked = await getBlockedWords(db);
-
-      let slot: number | null = null;
+      let requestedDisplay: number | null = null;
+      let requestedSlot: number | null = null;
       if (displayStr !== undefined && displayStr !== '') {
         const displayNumber = parseInt(displayStr, 10);
         if (isNaN(displayNumber) || displayNumber < 1) {
           return c.json({ error: 'Virheellinen pelinumero' }, 400);
         }
-        slot = await getSlotByDisplayNumber(db, displayNumber);
-        if (slot === null) {
-          return c.json({ error: 'Peliä ei löydy' }, 404);
-        }
+        requestedDisplay = displayNumber;
       } else if (slotStr !== undefined && slotStr !== '') {
         const parsed = parseInt(slotStr, 10);
         if (isNaN(parsed) || parsed < 0) {
           return c.json({ error: 'Virheellinen slotti' }, 400);
         }
-        slot = parsed;
+        requestedSlot = parsed;
       }
 
-      if (slot !== null) {
-        const puzzle = await getPuzzleBySlot(db, slot);
+      if (requestedDisplay !== null || requestedSlot !== null) {
+        const [blocked, activeSlots, preloadedPuzzle] = await Promise.all([
+          getBlockedWords(db),
+          getActiveSlots(db),
+          requestedSlot !== null ? getPuzzleBySlot(db, requestedSlot) : Promise.resolve(undefined),
+        ]);
+
+        const slot =
+          requestedDisplay !== null ? (activeSlots[requestedDisplay - 1] ?? null) : requestedSlot;
+        if (slot === null) {
+          return c.json({ error: 'Peliä ei löydy' }, 404);
+        }
+
+        const puzzle = requestedSlot !== null ? preloadedPuzzle : await getPuzzleBySlot(db, slot);
         if (!puzzle) {
           return c.json({ error: 'Peliä ei löydy' }, 404);
         }
@@ -316,15 +329,15 @@ export function createAdminPuzzleRoutes(db: Kysely<Database>) {
           is_active: v.center === puzzle.center,
         }));
 
-        const neighbours = await getNeighbourSlots(db, slot);
-        const displayNumber = await getDisplayNumber(db, slot);
-        const total = await totalPuzzles(db);
+        const neighbours = deriveNeighbourSlotsFromActive(activeSlots, slot);
+        const activeIdx = activeSlots.indexOf(slot);
+        const displayNumber = activeIdx === -1 ? null : activeIdx + 1;
 
         return c.json(
           {
             slot,
             display_number: displayNumber,
-            total_puzzles: total,
+            total_puzzles: activeSlots.length,
             prev_slot: neighbours.prev_slot,
             next_slot: neighbours.next_slot,
             letters,
@@ -341,6 +354,7 @@ export function createAdminPuzzleRoutes(db: Kysely<Database>) {
         if (!letters) {
           return c.json({ error: 'Seitsemän kirjainta vaaditaan' }, 400);
         }
+        const blocked = await getBlockedWords(db);
         const variations = computeVariations(letters, blocked);
         return c.json({ variations }, 200);
       }

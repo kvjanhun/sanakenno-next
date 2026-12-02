@@ -300,15 +300,17 @@ describe('Daily Puzzle & Archive RPC (Kysely + Hono integration)', () => {
       expect(startEntries.map((e) => e.puzzle_number)).toEqual([1, 4, 3]);
     });
 
-    it('returns archive entries via SQL json_extract fast path and lazily repairs missing or invalid computed_data', async () => {
+    it('returns archive entries directly from scalar columns without reading computed_data and lazily repairs missing or negative counts', async () => {
       // Advance to day 4 so all 4 active slots are included in ?all=true
       vi.setSystemTime(new Date('2026-01-04T10:00:00Z'));
 
-      // Slot 1: already precomputed with distinct sentinel values to prove the SQL json_extract fast path skips recomputation
+      // Slot 1: already precomputed with distinct scalar sentinel values (even with minimal computed_data)
       await harness.db
         .updateTable('puzzles')
         .set({
           max_score: 99,
+          word_count: 13,
+          pangram_count: 1,
           computed_data: JSON.stringify({
             words: ['kana'],
             word_hashes: ['abc'],
@@ -319,25 +321,26 @@ describe('Daily Puzzle & Archive RPC (Kysely + Hono integration)', () => {
         .where('slot', '=', 1)
         .execute();
 
-      // Slot 2: stale max_score present while computed_data is NULL
+      // Slot 2: stale max_score present while word_count and computed_data are NULL
       await harness.db
         .updateTable('puzzles')
-        .set({ max_score: 27, computed_data: null })
+        .set({ max_score: 27, word_count: null, computed_data: null })
         .where('slot', '=', 2)
         .execute();
 
-      // Slot 3: malformed non-JSON computed_data (guarded by json_valid)
+      // Slot 3: missing word_count alongside malformed computed_data
       await harness.db
         .updateTable('puzzles')
-        .set({ max_score: 40, computed_data: '{not-valid-json' })
+        .set({ max_score: 40, word_count: null, computed_data: '{not-valid-json' })
         .where('slot', '=', 3)
         .execute();
 
-      // Slot 4: valid JSON with non-integer word_count (guarded by json_type)
+      // Slot 4: missing word_count
       await harness.db
         .updateTable('puzzles')
         .set({
           max_score: 50,
+          word_count: null,
           computed_data: JSON.stringify({ hint_data: { word_count: 'bad' } }),
         })
         .where('slot', '=', 4)
@@ -353,36 +356,38 @@ describe('Daily Puzzle & Archive RPC (Kysely + Hono integration)', () => {
 
       expect(entries).toHaveLength(4);
 
-      // Slot 1 served directly from SQL json_extract without overwriting precomputed values
+      // Slot 1 served directly from scalar columns without overwriting precomputed values
       const slot1Entry = entries.find((e) => e.puzzle_number === 1);
       expect(slot1Entry?.max_score).toBe(99);
       expect(slot1Entry?.word_count).toBe(13);
 
-      // Slots 2, 3, 4 lazily recomputed and persisted with matching max_score and word_count
+      // Slots 2, 3, 4 lazily recomputed and persisted with matching max_score, word_count, pangram_count, and computed_data
       for (const slot of [2, 3, 4]) {
         const persisted = await harness.db
           .selectFrom('puzzles')
-          .select(['slot', 'max_score', 'computed_data'])
+          .select(['slot', 'max_score', 'word_count', 'pangram_count', 'computed_data'])
           .where('slot', '=', slot)
           .executeTakeFirstOrThrow();
         expect(persisted.computed_data).toBeTruthy();
         const parsed = JSON.parse(persisted.computed_data!) as {
           max_score: number;
-          hint_data: { word_count: number };
+          hint_data: { word_count: number; pangram_count: number };
         };
         const matchingEntry = entries.find((e) => e.puzzle_number === slot);
         expect(persisted.max_score).toBe(parsed.max_score);
+        expect(persisted.word_count).toBe(parsed.hint_data.word_count);
+        expect(persisted.pangram_count).toBe(parsed.hint_data.pangram_count);
         expect(matchingEntry?.max_score).toBe(parsed.max_score);
         expect(matchingEntry?.word_count).toBe(parsed.hint_data.word_count);
         expect(matchingEntry?.word_count).toBeGreaterThan(0);
       }
 
-      // Negative integer word_count in valid JSON also triggers lazy repair instead of failing Zod validation
+      // Negative integer word_count also triggers lazy repair instead of failing Zod validation
       await harness.db
         .updateTable('puzzles')
         .set({
           max_score: 50,
-          computed_data: JSON.stringify({ hint_data: { word_count: -5 } }),
+          word_count: -5,
         })
         .where('slot', '=', 4)
         .execute();

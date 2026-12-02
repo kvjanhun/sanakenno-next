@@ -15,8 +15,8 @@ import {
 } from '@sanakenno/shared';
 import { sql, type Kysely } from 'kysely';
 import type { Database } from '../../db/schema.js';
-import { getBlockedWords } from '../puzzle/puzzle.queries.js';
-import { computePuzzle, parseComputedPuzzleData, type FullPuzzleData } from '../puzzle/wordlist.js';
+import { getBlockedWords, type SyncPuzzleData } from '../puzzle/puzzle.queries.js';
+import { computePuzzle, parseComputedPuzzleData } from '../puzzle/wordlist.js';
 
 const STATE_UPSERT_CHUNK_SIZE = 40;
 const SLOT_IN_QUERY_CHUNK_SIZE = 500;
@@ -55,7 +55,7 @@ export interface BulkPuzzleMeta extends PuzzleMetaForStats {
   pangramCount: number;
 }
 
-export function puzzleDataToMeta(puzzle: FullPuzzleData | null): BulkPuzzleMeta | null {
+export function puzzleDataToMeta(puzzle: SyncPuzzleData | null): BulkPuzzleMeta | null {
   if (!puzzle) return null;
   return {
     allLetters: new Set<string>([puzzle.center, ...puzzle.letters]),

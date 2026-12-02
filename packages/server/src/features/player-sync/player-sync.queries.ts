@@ -10,8 +10,7 @@ import {
 } from '@sanakenno/shared';
 import { sql, type Kysely } from 'kysely';
 import type { Database } from '../../db/schema.js';
-import { getFullPuzzleBySlot } from '../puzzle/puzzle.queries.js';
-import type { FullPuzzleData } from '../puzzle/wordlist.js';
+import { getPuzzleForSync, type SyncPuzzleData } from '../puzzle/puzzle.queries.js';
 import {
   bulkUpsertLocalData,
   chunkArray,
@@ -149,12 +148,12 @@ export async function upsertCanonicalPuzzleProgress(
   db: Kysely<Database>,
   playerId: number,
   payload: SyncProgressPayload,
-  preloadedPuzzle?: FullPuzzleData | null,
+  preloadedPuzzle?: SyncPuzzleData | null,
 ): Promise<CanonicalPuzzleState> {
   const puzzle =
     preloadedPuzzle !== undefined
       ? preloadedPuzzle
-      : await getFullPuzzleBySlot(db, payload.puzzle_number);
+      : await getPuzzleForSync(db, payload.puzzle_number);
   const meta = puzzleDataToMeta(puzzle);
   const existing = await readCanonicalPuzzleState(db, playerId, payload.puzzle_number);
   const mergedState = sanitizeAndMergePuzzleState(existing, payload, meta);

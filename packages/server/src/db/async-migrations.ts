@@ -1,7 +1,8 @@
 import type { StatsRecord } from '@sanakenno/shared';
 import { sql, type Kysely } from 'kysely';
+import { computePuzzle, getWordlist, loadWordlist } from '../features/puzzle/wordlist.js';
 import { BASELINE_STATEMENTS, CURATED_BLOCKED_WORDS } from './baseline-sql.js';
-import { runImmediateTransactionWithRetry } from './retry.js';
+import { runImmediateTransactionWithRetry, runSingleWriteWithRetry } from './retry.js';
 import type { Database } from './schema.js';
 
 interface LegacyPlayerStatRow {
@@ -134,6 +135,7 @@ interface AsyncMigration {
   version: string;
   description: string;
   up: (db: Kysely<Database>) => Promise<void>;
+  postUp?: (db: Kysely<Database>) => Promise<void>;
 }
 
 async function hasTableAsync(db: Kysely<Database>, table: string): Promise<boolean> {
@@ -281,6 +283,87 @@ export const ASYNC_MIGRATIONS: readonly AsyncMigration[] = [
       await consolidateLegacyPlayerStatsAsync(db);
     },
   },
+  {
+    version: '0010-puzzle-metadata-columns-and-indexes',
+    description:
+      'Add puzzles.word_count and pangram_count scalar columns, backfill from computed_data, create covering/analytics indexes, and backfill active NULL puzzles lock-free',
+    async up(db) {
+      await ensureColumnAsync(db, 'puzzles', 'word_count', 'INTEGER DEFAULT NULL');
+      await ensureColumnAsync(db, 'puzzles', 'pangram_count', 'INTEGER DEFAULT NULL');
+
+      if (await hasTableAsync(db, 'puzzles')) {
+        await sql`
+          UPDATE puzzles
+          SET word_count = json_extract(computed_data, '$.hint_data.word_count'),
+              pangram_count = json_extract(computed_data, '$.hint_data.pangram_count')
+          WHERE computed_data IS NOT NULL
+            AND (word_count IS NULL OR pangram_count IS NULL)
+            AND json_valid(computed_data)
+            AND json_type(computed_data, '$.hint_data.word_count') = 'integer'
+            AND json_type(computed_data, '$.hint_data.pangram_count') = 'integer'
+        `.execute(db);
+
+        await sql`
+          CREATE INDEX IF NOT EXISTS idx_puzzles_active_meta
+            ON puzzles(is_active, slot, letters, center, max_score, word_count, pangram_count)
+        `.execute(db);
+      }
+
+      if (await hasTableAsync(db, 'achievements')) {
+        await sql`
+          CREATE INDEX IF NOT EXISTS idx_achievements_achieved_at
+            ON achievements(achieved_at)
+        `.execute(db);
+      }
+    },
+    async postUp(db) {
+      if (!(await hasTableAsync(db, 'puzzles'))) return;
+
+      const missingRows = await db
+        .selectFrom('puzzles')
+        .select(['slot', 'letters', 'center'])
+        .where('is_active', '=', 1)
+        .where('computed_data', 'is', null)
+        .orderBy('slot', 'asc')
+        .execute();
+      if (missingRows.length === 0) return;
+
+      if (getWordlist().size === 0) {
+        loadWordlist();
+      }
+      if (getWordlist().size === 0) return;
+
+      const blockedRows = (await hasTableAsync(db, 'blocked_words'))
+        ? await db.selectFrom('blocked_words').select('word').orderBy('word', 'asc').execute()
+        : [];
+      const blockedWords = blockedRows.map((r) => r.word);
+
+      const CHUNK_SIZE = 5;
+      for (let i = 0; i < missingRows.length; i += CHUNK_SIZE) {
+        const chunk = missingRows.slice(i, i + CHUNK_SIZE);
+        await Promise.all(
+          chunk.map(async (row) => {
+            const slot = Number(row.slot);
+            const computed = computePuzzle(row.letters, row.center, blockedWords);
+            const computedJson = JSON.stringify(computed);
+            await runSingleWriteWithRetry(() =>
+              db
+                .updateTable('puzzles')
+                .set({
+                  max_score: computed.max_score,
+                  word_count: computed.hint_data.word_count,
+                  pangram_count: computed.hint_data.pangram_count,
+                  computed_data: computedJson,
+                })
+                .where('slot', '=', slot)
+                .where('computed_data', 'is', null)
+                .execute(),
+            );
+          }),
+        );
+      }
+    },
+  },
 ];
 
 /**
@@ -332,6 +415,9 @@ export async function runMigrationsAsync(db: Kysely<Database>): Promise<boolean>
     });
 
     if (didApply) {
+      if (migration.postUp) {
+        await migration.postUp(db);
+      }
       appliedAny = true;
     }
   }

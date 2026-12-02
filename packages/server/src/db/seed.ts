@@ -62,6 +62,8 @@ export async function seedDatabase(db: Kysely<Database>): Promise<void> {
         center: 'a',
         is_active: 1,
         max_score: p1.max_score,
+        word_count: p1.hint_data.word_count,
+        pangram_count: p1.hint_data.pangram_count,
         computed_data: JSON.stringify(p1),
       },
       {
@@ -70,6 +72,8 @@ export async function seedDatabase(db: Kysely<Database>): Promise<void> {
         center: 'n',
         is_active: 1,
         max_score: p2.max_score,
+        word_count: p2.hint_data.word_count,
+        pangram_count: p2.hint_data.pangram_count,
         computed_data: JSON.stringify(p2),
       },
     ])

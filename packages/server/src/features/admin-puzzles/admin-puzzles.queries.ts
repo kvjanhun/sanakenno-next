@@ -1,16 +1,12 @@
 import type { Kysely } from 'kysely';
+import { runSingleWriteWithRetry } from '../../db/connection.js';
 import type { Database } from '../../db/schema.js';
 import {
   computePuzzleSlotForDate,
   getBlockedWords,
   getEpochDate,
 } from '../puzzle/puzzle.queries.js';
-import {
-  computePuzzle,
-  MIN_WORD_LENGTH,
-  normalizeWord,
-  parseComputedPuzzleData,
-} from '../puzzle/wordlist.js';
+import { computePuzzle, MIN_WORD_LENGTH, normalizeWord } from '../puzzle/wordlist.js';
 
 export interface PuzzleRow {
   slot: number;
@@ -18,6 +14,8 @@ export interface PuzzleRow {
   center: string;
   is_active: number;
   max_score?: number | null;
+  word_count?: number | null;
+  pangram_count?: number | null;
   computed_data?: string | null;
 }
 
@@ -28,10 +26,19 @@ export function normalizeLettersKey(letters: string | string[]): string {
   return Array.from(new Set(chars)).sort().join('');
 }
 
-async function getAllActivePuzzles(db: Kysely<Database>) {
+async function getActivePuzzleLetters(db: Kysely<Database>) {
   return db
     .selectFrom('puzzles')
-    .select(['slot', 'letters', 'center', 'is_active', 'max_score', 'computed_data'])
+    .select(['slot', 'letters', 'center'])
+    .where('is_active', '=', 1)
+    .orderBy('slot', 'asc')
+    .execute();
+}
+
+async function getActivePuzzleScheduleMeta(db: Kysely<Database>) {
+  return db
+    .selectFrom('puzzles')
+    .select(['slot', 'letters', 'center', 'max_score', 'word_count', 'pangram_count'])
     .where('is_active', '=', 1)
     .orderBy('slot', 'asc')
     .execute();
@@ -45,23 +52,45 @@ export async function getPuzzleBySlot(db: Kysely<Database>, slot: number) {
     .executeTakeFirst();
 }
 
+/**
+ * Derive immediate active neighbour slots (`MAX(s < slot)` and `MIN(s > slot)`) from a sorted
+ * `activeSlots` list, preserving exact behaviour for both active and soft-deleted slots.
+ */
+export function deriveNeighbourSlotsFromActive(
+  activeSlots: number[],
+  slot: number,
+): { prev_slot: number | null; next_slot: number | null } {
+  let prevSlot: number | null = null;
+  let nextSlot: number | null = null;
+  for (const activeSlot of activeSlots) {
+    if (activeSlot < slot) {
+      prevSlot = activeSlot;
+    } else if (activeSlot > slot) {
+      nextSlot = activeSlot;
+      break;
+    }
+  }
+  return { prev_slot: prevSlot, next_slot: nextSlot };
+}
+
 export async function getNeighbourSlots(
   db: Kysely<Database>,
   slot: number,
 ): Promise<{ prev_slot: number | null; next_slot: number | null }> {
-  const prevRow = await db
-    .selectFrom('puzzles')
-    .select((eb) => eb.fn.max<number | null>('slot').as('prev_slot'))
-    .where('is_active', '=', 1)
-    .where('slot', '<', slot)
-    .executeTakeFirst();
-
-  const nextRow = await db
-    .selectFrom('puzzles')
-    .select((eb) => eb.fn.min<number | null>('slot').as('next_slot'))
-    .where('is_active', '=', 1)
-    .where('slot', '>', slot)
-    .executeTakeFirst();
+  const [prevRow, nextRow] = await Promise.all([
+    db
+      .selectFrom('puzzles')
+      .select((eb) => eb.fn.max<number | null>('slot').as('prev_slot'))
+      .where('is_active', '=', 1)
+      .where('slot', '<', slot)
+      .executeTakeFirst(),
+    db
+      .selectFrom('puzzles')
+      .select((eb) => eb.fn.min<number | null>('slot').as('next_slot'))
+      .where('is_active', '=', 1)
+      .where('slot', '>', slot)
+      .executeTakeFirst(),
+  ]);
 
   return {
     prev_slot: prevRow?.prev_slot != null ? Number(prevRow.prev_slot) : null,
@@ -74,13 +103,14 @@ export async function findDuplicateConflicts(
   lettersKey: string,
   excludeSlot?: number,
 ) {
-  const activePuzzles = await getAllActivePuzzles(db);
+  const activePuzzles = await getActivePuzzleLetters(db);
   const conflicts: Array<{ slot: number; letters: string; center: string }> = [];
 
   for (const p of activePuzzles) {
-    if (excludeSlot !== undefined && p.slot === excludeSlot) continue;
+    const pSlot = Number(p.slot);
+    if (excludeSlot !== undefined && pSlot === excludeSlot) continue;
     if (normalizeLettersKey(p.letters) === lettersKey) {
-      conflicts.push({ slot: p.slot, letters: p.letters, center: p.center });
+      conflicts.push({ slot: pSlot, letters: p.letters, center: p.center });
     }
   }
 
@@ -95,36 +125,33 @@ export async function insertOrUpdatePuzzle(
 ) {
   const blockedWords = await getBlockedWords(db);
   const computed = computePuzzle(letters, center, blockedWords);
-  const maxScore = computed.max_score;
   const computedJson = JSON.stringify(computed);
 
-  const existing = await getPuzzleBySlot(db, slot);
-  if (existing) {
-    await db
-      .updateTable('puzzles')
-      .set({
+  await db
+    .insertInto('puzzles')
+    .values({
+      slot,
+      letters,
+      center,
+      max_score: computed.max_score,
+      word_count: computed.hint_data.word_count,
+      pangram_count: computed.hint_data.pangram_count,
+      computed_data: computedJson,
+      is_active: 1,
+    })
+    .onConflict((oc) =>
+      oc.column('slot').doUpdateSet({
         letters,
         center,
-        max_score: maxScore,
+        max_score: computed.max_score,
+        word_count: computed.hint_data.word_count,
+        pangram_count: computed.hint_data.pangram_count,
         computed_data: computedJson,
         is_active: 1,
         updated_at: new Date().toISOString(),
-      })
-      .where('slot', '=', slot)
-      .execute();
-  } else {
-    await db
-      .insertInto('puzzles')
-      .values({
-        slot,
-        letters,
-        center,
-        max_score: maxScore,
-        computed_data: computedJson,
-        is_active: 1,
-      })
-      .execute();
-  }
+      }),
+    )
+    .execute();
 }
 
 export async function softDeletePuzzle(db: Kysely<Database>, slot: number) {
@@ -145,7 +172,16 @@ export async function swapPuzzles(
 ): Promise<boolean> {
   const rows = await db
     .selectFrom('puzzles')
-    .select(['slot', 'letters', 'center', 'is_active', 'max_score', 'computed_data'])
+    .select([
+      'slot',
+      'letters',
+      'center',
+      'is_active',
+      'max_score',
+      'word_count',
+      'pangram_count',
+      'computed_data',
+    ])
     .where('slot', 'in', [slotA, slotB])
     .where('is_active', '=', 1)
     .execute();
@@ -163,6 +199,8 @@ export async function swapPuzzles(
       letters: pB.letters,
       center: pB.center,
       max_score: pB.max_score,
+      word_count: pB.word_count,
+      pangram_count: pB.pangram_count,
       computed_data: pB.computed_data,
       is_active: pB.is_active,
       updated_at: now,
@@ -176,6 +214,8 @@ export async function swapPuzzles(
       letters: pA.letters,
       center: pA.center,
       max_score: pA.max_score,
+      word_count: pA.word_count,
+      pangram_count: pA.pangram_count,
       computed_data: pA.computed_data,
       is_active: pA.is_active,
       updated_at: now,
@@ -199,6 +239,8 @@ export async function updatePuzzleCenter(db: Kysely<Database>, slot: number, cen
     .set({
       center,
       max_score: computed.max_score,
+      word_count: computed.hint_data.word_count,
+      pangram_count: computed.hint_data.pangram_count,
       computed_data: JSON.stringify(computed),
       updated_at: new Date().toISOString(),
     })
@@ -236,7 +278,7 @@ export async function deleteBlockedWord(db: Kysely<Database>, id: number): Promi
 }
 
 /**
- * Recompute and persist `puzzles.max_score` and `puzzles.computed_data` ONLY for active
+ * Recompute and persist `puzzles` scalar metadata + `computed_data` ONLY for active
  * puzzles whose `(letters, center)` can form the newly blocked or unblocked word.
  */
 export async function recomputeAffectedPuzzlesForWord(
@@ -246,7 +288,7 @@ export async function recomputeAffectedPuzzlesForWord(
   const normWord = normalizeWord(rawWord);
   if (normWord.length < MIN_WORD_LENGTH) return 0;
 
-  const activePuzzles = await getAllActivePuzzles(db);
+  const activePuzzles = await getActivePuzzleLetters(db);
   const affected = activePuzzles.filter((p) => {
     const centerChar = p.center.trim().toLowerCase();
     if (!normWord.includes(centerChar)) return false;
@@ -269,10 +311,12 @@ export async function recomputeAffectedPuzzlesForWord(
       .updateTable('puzzles')
       .set({
         max_score: computed.max_score,
+        word_count: computed.hint_data.word_count,
+        pangram_count: computed.hint_data.pangram_count,
         computed_data: computedJson,
         updated_at: new Date().toISOString(),
       })
-      .where('slot', '=', p.slot)
+      .where('slot', '=', Number(p.slot))
       .execute();
     updated += 1;
   }
@@ -280,9 +324,15 @@ export async function recomputeAffectedPuzzlesForWord(
   return updated;
 }
 
+function toNonNegativeIntOrNull(value: unknown): number | null {
+  if (value === null || value === undefined) return null;
+  const num = Number(value);
+  return Number.isInteger(num) && num >= 0 ? num : null;
+}
+
 /**
- * Assemble the N-day admin schedule directly from `puzzles.computed_data` in 2 parallel DB queries,
- * falling back to `computePuzzle` only for legacy rows with `computed_data = NULL`.
+ * Assemble the N-day admin schedule directly from `idx_puzzles_active_meta` scalar columns in 2 parallel DB queries,
+ * falling back to `computePuzzle` + lazy write-back only for rows with `NULL` counts.
  */
 export async function buildAdminSchedule(
   db: Kysely<Database>,
@@ -290,7 +340,10 @@ export async function buildAdminSchedule(
   days: number,
   todayStr: string,
 ) {
-  const [activePuzzles, epochDate] = await Promise.all([getAllActivePuzzles(db), getEpochDate(db)]);
+  const [activePuzzles, epochDate] = await Promise.all([
+    getActivePuzzleScheduleMeta(db),
+    getEpochDate(db),
+  ]);
   let blockedWords: string[] | null = null;
 
   const activeSlots = activePuzzles.map((p) => Number(p.slot));
@@ -300,6 +353,13 @@ export async function buildAdminSchedule(
     number,
     { letters: string[]; center: string; wordCount: number; maxScore: number; pangramCount: number }
   >();
+  const missingToUpdate: Array<{
+    slot: number;
+    max_score: number;
+    word_count: number;
+    pangram_count: number;
+    computed_data: string;
+  }> = [];
 
   const startDate = new Date(`${startDateStr}T00:00:00Z`);
   const schedule = [];
@@ -321,14 +381,17 @@ export async function buildAdminSchedule(
         const puzzle = puzzleBySlot.get(slot);
         if (puzzle) {
           const parsedLetters = puzzle.letters.split(',').map((l) => l.trim());
-          const precomputed = parseComputedPuzzleData(puzzle.computed_data);
-          if (precomputed) {
+          const scalarMaxScore = toNonNegativeIntOrNull(puzzle.max_score);
+          const scalarWordCount = toNonNegativeIntOrNull(puzzle.word_count);
+          const scalarPangramCount = toNonNegativeIntOrNull(puzzle.pangram_count);
+
+          if (scalarMaxScore !== null && scalarWordCount !== null && scalarPangramCount !== null) {
             stats = {
               letters: parsedLetters,
               center: puzzle.center,
-              wordCount: precomputed.hint_data.word_count,
-              maxScore: precomputed.max_score,
-              pangramCount: precomputed.hint_data.pangram_count,
+              wordCount: scalarWordCount,
+              maxScore: scalarMaxScore,
+              pangramCount: scalarPangramCount,
             };
           } else {
             if (blockedWords === null) {
@@ -342,6 +405,13 @@ export async function buildAdminSchedule(
               maxScore: computed.max_score,
               pangramCount: computed.hint_data.pangram_count,
             };
+            missingToUpdate.push({
+              slot,
+              max_score: computed.max_score,
+              word_count: computed.hint_data.word_count,
+              pangram_count: computed.hint_data.pangram_count,
+              computed_data: JSON.stringify(computed),
+            });
           }
           computedBySlot.set(slot, stats);
         }
@@ -369,6 +439,32 @@ export async function buildAdminSchedule(
       pangram_count: pangramCount,
       is_today: dateKey === todayStr,
     });
+  }
+
+  for (const update of missingToUpdate) {
+    await runSingleWriteWithRetry(() =>
+      db
+        .updateTable('puzzles')
+        .set({
+          max_score: update.max_score,
+          word_count: update.word_count,
+          pangram_count: update.pangram_count,
+          computed_data: update.computed_data,
+        })
+        .where('slot', '=', update.slot)
+        .where((eb) =>
+          eb.or([
+            eb('computed_data', 'is', null),
+            eb('word_count', 'is', null),
+            eb('word_count', '<', 0),
+            eb('pangram_count', 'is', null),
+            eb('pangram_count', '<', 0),
+            eb('max_score', 'is', null),
+            eb('max_score', '<', 0),
+          ]),
+        )
+        .execute(),
+    );
   }
 
   return {

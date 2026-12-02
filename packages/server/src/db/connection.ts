@@ -14,12 +14,20 @@ import { LibsqlDialect } from './libsql-dialect.js';
 import {
   isSqliteBusyError,
   runImmediateTransactionWithRetry,
+  runSingleWriteWithRetry,
   type ImmediateTransactionOptions,
+  type SingleWriteOptions,
 } from './retry.js';
 import type { Database } from './schema.js';
 
 export type DbEngine = 'kysely-sqlite' | 'kysely-libsql';
-export { isSqliteBusyError, runImmediateTransactionWithRetry, type ImmediateTransactionOptions };
+export {
+  isSqliteBusyError,
+  runImmediateTransactionWithRetry,
+  runSingleWriteWithRetry,
+  type ImmediateTransactionOptions,
+  type SingleWriteOptions,
+};
 
 /**
  * Custom Kysely SQLite driver that begins transactions with `BEGIN IMMEDIATE`

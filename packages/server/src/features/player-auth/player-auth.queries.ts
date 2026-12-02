@@ -50,20 +50,15 @@ export async function createPlayerIdentity(db: Kysely<Database>): Promise<{
   const playerKey = randomBytes(32).toString('hex');
   const playerKeyHash = hashPlayerKey(playerKey);
 
-  await db
+  const inserted = await db
     .insertInto('players')
     .values({
       player_key_hash: playerKeyHash,
     })
-    .execute();
-
-  const row = await db
-    .selectFrom('players')
-    .select('id')
-    .where('player_key_hash', '=', playerKeyHash)
+    .returning('id')
     .executeTakeFirstOrThrow();
 
-  const playerId = Number(row.id);
+  const playerId = Number(inserted.id);
   const token = await createPlayerSession(db, playerId);
 
   return { playerId, playerKey, token };
@@ -235,11 +230,11 @@ export async function createTransferTicket(
   const ticket = randomBytes(32).toString('hex');
   const expiresAt = new Date(Date.now() + ttlMs).toISOString();
 
-  // Clean up expired tickets
+  // Clean up expired tickets (strictly ISO-8601 UTC timestamps, indexed by idx_transfer_tickets_expires)
   const nowIso = new Date().toISOString();
   await db
     .deleteFrom('player_transfer_tickets')
-    .where(sql<boolean>`julianday(expires_at) <= julianday(${nowIso})`)
+    .where('expires_at', '<=', nowIso)
     .execute()
     .catch(() => undefined);
 

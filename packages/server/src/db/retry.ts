@@ -6,6 +6,11 @@ export interface ImmediateTransactionOptions {
   retryDelayMs?: number;
 }
 
+export interface SingleWriteOptions {
+  maxRetries?: number;
+  retryDelayMs?: number;
+}
+
 const RETRYABLE_ERROR_CODES = new Set([
   'SQLITE_BUSY',
   'SQLITE_BUSY_SNAPSHOT',
@@ -53,6 +58,30 @@ export async function runImmediateTransactionWithRetry<T>(
   for (let attempt = 0; ; attempt += 1) {
     try {
       return await db.transaction().execute((trx) => work(trx));
+    } catch (error) {
+      if (!isSqliteBusyError(error) || attempt >= maxRetries) {
+        throw error;
+      }
+      const jitterMs = Math.floor(Math.random() * retryDelayMs);
+      await delay(retryDelayMs * (attempt + 1) + jitterMs);
+    }
+  }
+}
+
+/**
+ * Execute a standalone single-statement write with transient contention/stream-expiry retry backoff
+ * without opening an interactive `BEGIN IMMEDIATE` / `COMMIT` transaction.
+ */
+export async function runSingleWriteWithRetry<T>(
+  work: () => Promise<T>,
+  options: SingleWriteOptions = {},
+): Promise<T> {
+  const maxRetries = options.maxRetries ?? 4;
+  const retryDelayMs = options.retryDelayMs ?? 50;
+
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      return await work();
     } catch (error) {
       if (!isSqliteBusyError(error) || attempt >= maxRetries) {
         throw error;

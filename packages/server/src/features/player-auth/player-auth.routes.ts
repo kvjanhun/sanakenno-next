@@ -6,7 +6,7 @@ import {
 } from '@sanakenno/shared';
 import { Hono, type Context } from 'hono';
 import type { Kysely } from 'kysely';
-import { runImmediateTransactionWithRetry } from '../../db/connection.js';
+import { runImmediateTransactionWithRetry, runSingleWriteWithRetry } from '../../db/connection.js';
 import type { Database } from '../../db/schema.js';
 import { zodErrorHook } from '../../lib/zod-validator.js';
 import {
@@ -254,7 +254,7 @@ export function createPlayerAuthRoutes(db: Kysely<Database>) {
     })
     .post('/auth/logout', authMiddleware, async (c) => {
       const currentToken = c.get('playerToken');
-      await deletePlayerSession(db, currentToken);
+      await runSingleWriteWithRetry(() => deletePlayerSession(db, currentToken));
       return c.json({ status: 'ok' }, 200);
     })
     .get('/me', authMiddleware, async (c) => {
