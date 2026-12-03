@@ -1,6 +1,6 @@
 # Spec 51: Cloud Run Startup CPU Boost, Fast Suggestions & DB Retry Observability
 
-Status: approved
+Status: shipped
 Branch: spec/51-cloud-run-cold-start-suggestion-perf-and-observability
 
 ## 1. Objective
@@ -56,14 +56,14 @@ Address the two largest latency sources observed in 7 days of Cloud Run logs—2
 
 ### New / Updated Tests (real boundaries, not mock-only)
 
-- [ ] **Bitmask Wordlist Parity & Precomputed Recent Penalty (`tests/unit/wordlist.test.ts`, `tests/unit/suggestion-scorer.test.ts`, `tests/integration/admin-suggestions.test.ts`):**
+- [x] **Bitmask Wordlist Parity & Precomputed Recent Penalty (`tests/unit/wordlist.test.ts`, `tests/unit/suggestion-scorer.test.ts`, `tests/integration/admin-suggestions.test.ts`):**
   - Verify bitmask `puzzleWords()` (both 4–5-letter fast path and general `minLength`/`maxLength`/`pangramOnly` paths) matches reference filtering identically across Finnish letters including `å`, `ä`, `ö`, center missing from `letters`, blocked words, and `setWordlist()` / `loadWordlist()` reloads.
   - Verify `recentPenaltyFromStats` matches `recentPenalty` identically across repeated letters, Finnish umlauts, and center overlaps.
   - Verify `GET /api/admin/suggestion` returns the exact expected suggestion payload, blocked-word-adjusted counts/pangrams, overlaps, and reasons (including single-active-puzzle `previousSlot === nextSlot` and persisted + query-param rejections).
-- [ ] **Retry Logging (`tests/integration/libsql-dialect.test.ts`):**
+- [x] **Retry Logging (`tests/integration/db-retry.test.ts`):**
   - Verify transient retries in both `runImmediateTransactionWithRetry` and `runSingleWriteWithRetry` invoke `onRetry` / structured `console.warn` JSON with `severity: 'WARNING'`, `event: 'db_retry'`, 1-based `attempt`, `max_retries`, `delay_ms`, and `error_code` without leaking query parameters, while staying silent by default under Vitest.
 
 ### Mechanical Gate
 
-- [ ] **Mechanical Gate:** `pnpm run check:agent` passes 100%.
-- [ ] **Docs:** Update `PROJECT_MAP.md` to note Cloud Run `--cpu-boost`, 29-bit bitmask wordlist indexing, single-wave suggestion queries, and structured `db_retry` JSON logging.
+- [x] **Mechanical Gate:** `pnpm run check:agent` passes 100%.
+- [x] **Docs:** Update `PROJECT_MAP.md` to note Cloud Run `--cpu-boost`, 29-bit bitmask wordlist indexing, single-wave suggestion queries, and structured `db_retry` JSON logging.

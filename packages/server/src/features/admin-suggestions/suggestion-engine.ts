@@ -6,15 +6,15 @@ import type {
 } from '@sanakenno/shared';
 import type { Kysely } from 'kysely';
 import type { Database } from '../../db/schema.js';
-import { getPuzzleBySlot } from '../admin-puzzles/admin-puzzles.queries.js';
-import { getActiveSlots, getBlockedWords, totalPuzzles } from '../puzzle/puzzle.queries.js';
-import { computePuzzle, puzzleWords } from '../puzzle/wordlist.js';
+import { getBlockedWords } from '../puzzle/puzzle.queries.js';
+import { computePuzzle, isPangram, puzzleWords } from '../puzzle/wordlist.js';
 import {
+  getAllPuzzlesSummary,
   getCombinationCandidateRows,
-  getRecentPuzzles,
-  getUsedLettersKeys,
+  persistedSuggestionRejectionKeys,
 } from './admin-suggestions.queries.js';
 import {
+  buildRecentPenaltyStats,
   candidateReasons,
   loadCuratedPangramQuality,
   neighborOverlap,
@@ -24,7 +24,7 @@ import {
   preferredWordCountBand,
   qualityLabel,
   qualityScore,
-  recentPenalty,
+  recentPenaltyFromStats,
   selectCandidatePool,
   suggestionKey,
   wordCountPenalty,
@@ -33,6 +33,7 @@ import {
 
 export interface SuggestPuzzleOptions {
   declined?: string[];
+  includePersistedRejections?: boolean;
   minWords?: number;
   maxWords?: number;
 }
@@ -41,6 +42,7 @@ const DEFAULT_MIN_WORDS = 18;
 const DEFAULT_MAX_WORDS = 80;
 const MAX_PANGRAMS = 5;
 const PRELIMINARY_LIMIT = 300;
+const RECENT_PUZZLES_LIMIT = 7;
 
 export function parseVariations(raw: string): AdminCombinationVariation[] {
   try {
@@ -72,19 +74,31 @@ export async function suggestPuzzle(
   const maxWords = options.maxWords ?? DEFAULT_MAX_WORDS;
 
   const curatedQuality = loadCuratedPangramQuality();
+  const [allPuzzles, blockedWords, rows, persistedDeclined] = await Promise.all([
+    getAllPuzzlesSummary(db),
+    getBlockedWords(db),
+    getCombinationCandidateRows(db, minWords, maxWords, MAX_PANGRAMS),
+    options.includePersistedRejections ? persistedSuggestionRejectionKeys(db) : Promise.resolve([]),
+  ]);
+
   const declined = new Set(
-    (options.declined ?? []).map((d) => d.trim().toLowerCase()).filter(Boolean),
+    [...(options.declined ?? []), ...persistedDeclined]
+      .map((d) => d.trim().toLowerCase())
+      .filter(Boolean),
   );
-  const usedKeys = await getUsedLettersKeys(db);
-  const recentRows = await getRecentPuzzles(db, 7);
-  const blockedWords = await getBlockedWords(db);
-  const total = await totalPuzzles(db);
+  const usedKeys = new Set(allPuzzles.map((p) => normalizeLettersKey(p.letters)));
+  const recentRows = allPuzzles
+    .slice(-RECENT_PUZZLES_LIMIT)
+    .reverse()
+    .map(({ slot, letters, center }) => ({ slot, letters, center }));
+  const recentStats = buildRecentPenaltyStats(recentRows);
+  const activePuzzles = allPuzzles.filter((p) => p.is_active === 1);
+  const total = activePuzzles.length;
 
   const preferredTarget = preferredSuggestionTarget(total, declined.size);
   const preferredBand = preferredWordCountBand(preferredTarget);
   const preferredPangrams = preferredTarget.pangrams;
 
-  const rows = await getCombinationCandidateRows(db, minWords, maxWords, MAX_PANGRAMS);
   const preliminary: PreliminaryCandidate[] = [];
 
   for (const row of rows) {
@@ -115,7 +129,7 @@ export async function suggestPuzzle(
         1000 -
         wordCountPenalty(variation.word_count, preferredBand) -
         pangramPenalty(variation.pangrams, preferredPangrams) -
-        recentPenalty(letters, variation.center, recentRows) +
+        recentPenaltyFromStats(letters, variation.center, recentStats) +
         qualityScore(grade);
 
       preliminary.push({
@@ -136,16 +150,10 @@ export async function suggestPuzzle(
 
   if (eligible.length === 0) return null;
 
-  const activeSlots = await getActiveSlots(db);
-  const previousSlot = activeSlots.length > 0 ? activeSlots[activeSlots.length - 1] : null;
-  const nextSlot = activeSlots.length > 0 ? activeSlots[0] : null;
-
-  const previousPuzzle =
-    previousSlot !== null && previousSlot !== undefined
-      ? await getPuzzleBySlot(db, previousSlot)
-      : null;
-  const nextPuzzle =
-    nextSlot !== null && nextSlot !== undefined ? await getPuzzleBySlot(db, nextSlot) : null;
+  const previousPuzzle = activePuzzles.length > 0 ? activePuzzles[activePuzzles.length - 1]! : null;
+  const nextPuzzle = activePuzzles.length > 0 ? activePuzzles[0]! : null;
+  const previousSlot = previousPuzzle ? previousPuzzle.slot : null;
+  const nextSlot = nextPuzzle ? nextPuzzle.slot : null;
 
   const previousLetters = previousPuzzle
     ? Array.from(normalizeLettersKey(previousPuzzle.letters))
@@ -157,7 +165,11 @@ export async function suggestPuzzle(
       ? shortWordSet(previousLetters, previousPuzzle.center, blockedWords)
       : null;
   const nextShortWords =
-    nextPuzzle && nextLetters ? shortWordSet(nextLetters, nextPuzzle.center, blockedWords) : null;
+    previousSlot !== null && previousSlot === nextSlot
+      ? previousShortWords
+      : nextPuzzle && nextLetters
+        ? shortWordSet(nextLetters, nextPuzzle.center, blockedWords)
+        : null;
 
   let best: AdminSuggestionResponse | null = null;
 
@@ -165,14 +177,14 @@ export async function suggestPuzzle(
     const candidateShorts = shortWordSet(candidate.letters, candidate.center, blockedWords);
 
     const previous = neighborOverlap(
-      previousSlot ?? null,
+      previousSlot,
       candidate.letters,
       candidateShorts,
       previousShortWords,
       previousLetters,
     );
     const next = neighborOverlap(
-      nextSlot ?? null,
+      nextSlot,
       candidate.letters,
       candidateShorts,
       nextShortWords,
@@ -209,19 +221,20 @@ export async function suggestPuzzle(
     }
   }
 
-  if (best && blockedWords.length > 0) {
-    // Recompute actual totals filtering out blocked words
-    const computed = computePuzzle(best.letters, best.center, blockedWords);
-    best.word_count = computed.hint_data.word_count;
-    best.pangram_count = computed.hint_data.pangram_count;
-    best.max_score = computed.max_score;
-    best.reasons = candidateReasons(best, preferredBand, preferredPangrams);
-  }
-
   if (best) {
-    best.pangrams = puzzleWords(best.letters, best.center, blockedWords, {
-      pangramOnly: true,
-    });
+    if (blockedWords.length > 0) {
+      const computed = computePuzzle(best.letters, best.center, blockedWords);
+      const letterSet = new Set(best.letters);
+      best.word_count = computed.hint_data.word_count;
+      best.pangram_count = computed.hint_data.pangram_count;
+      best.max_score = computed.max_score;
+      best.reasons = candidateReasons(best, preferredBand, preferredPangrams);
+      best.pangrams = computed.words.filter((w) => isPangram(w, letterSet));
+    } else {
+      best.pangrams = puzzleWords(best.letters, best.center, blockedWords, {
+        pangramOnly: true,
+      });
+    }
   }
 
   return best;

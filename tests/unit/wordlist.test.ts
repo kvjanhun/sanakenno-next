@@ -200,4 +200,89 @@ describe('wordlist engine (unit)', () => {
       ),
     ).toBeNull();
   });
+
+  it('matches reference filtering across 29-bit bitmask short-word and full-word paths including å/ä/ö, missing center, blocked words, and wordlist reloads', () => {
+    const sampleWords = [
+      'ääni',
+      'äiti',
+      'öisin',
+      'åland',
+      'åkeri',
+      'äkäinen',
+      'öljyinen',
+      'äänekäs',
+      'lähi-itä',
+      'käki',
+      'näkö',
+      'sääli',
+      'pääoma',
+      'kääpiö',
+      'åländer',
+    ];
+    setWordlist(sampleWords);
+
+    function referenceFilter(
+      letterSetArr: string[],
+      centerChar: string,
+      blocked: string[],
+      opts: { minLength?: number; maxLength?: number; pangramOnly?: boolean } = {},
+    ): string[] {
+      const allowed = new Set(letterSetArr);
+      const blockedNorm = new Set(blocked.map((b) => normalizeWord(b)));
+      const minL = opts.minLength ?? MIN_WORD_LENGTH;
+      const maxL = opts.maxLength ?? Infinity;
+      const out: string[] = [];
+      for (const w of getWordlist()) {
+        if (w.length < minL || w.length > maxL) continue;
+        if (blockedNorm.has(w)) continue;
+        if (!w.includes(centerChar)) continue;
+        if (![...w].every((c) => FINNISH_LETTERS.has(c) && allowed.has(c))) continue;
+        if (opts.pangramOnly && !isPangram(w, allowed)) continue;
+        out.push(w);
+      }
+      return out.sort();
+    }
+
+    const umlautSet = ['a', 'd', 'e', 'i', 'k', 'l', 'n', 'r', 's', 't', 'å', 'ä', 'ö'];
+    for (const c of ['å', 'ä', 'ö', 'k']) {
+      expect(puzzleWords(umlautSet, c, ['äiti'], { minLength: 4, maxLength: 5 })).toEqual(
+        referenceFilter(umlautSet, c, ['äiti'], { minLength: 4, maxLength: 5 }),
+      );
+      expect(puzzleWords(umlautSet, c, ['äkäinen'])).toEqual(
+        referenceFilter(umlautSet, c, ['äkäinen']),
+      );
+    }
+
+    // Center absent from letters must return empty array (never implicitly added to allowedMask)
+    expect(
+      puzzleWords(['a', 'e', 'i', 'k', 'l', 'n', 's'], 'ö', [], { minLength: 4, maxLength: 5 }),
+    ).toEqual([]);
+    expect(
+      puzzleWords(['a', 'e', 'i', 'k', 'l', 'n', 's'], '?', [], { minLength: 4, maxLength: 5 }),
+    ).toEqual([]);
+
+    // Pangram bitmask equality check matches isPangram
+    const sevenSet = ['d', 'e', 'l', 'n', 'r', 'å', 'ä'];
+    expect(puzzleWords(sevenSet, 'å', [], { pangramOnly: true })).toEqual(['åländer']);
+    expect(puzzleWords(sevenSet, 'å', ['åländer'], { pangramOnly: true })).toEqual([]);
+
+    // Reloading via setWordlist and loadWordlist invalidates the cached bitmask index immediately
+    setWordlist(['uusi', 'kuusi']);
+    expect(puzzleWords(['i', 'k', 's', 'u'], 'u', [], { minLength: 4, maxLength: 5 })).toEqual([
+      'kuusi',
+      'uusi',
+    ]);
+
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sanakenno-mask-reload-'));
+    const tmpFile = path.join(tmpDir, 'words.txt');
+    fs.writeFileSync(tmpFile, 'pöllö\nmökki\n', 'utf8');
+    try {
+      loadWordlist(tmpFile);
+      expect(
+        puzzleWords(['i', 'k', 'l', 'm', 'p', 'ö'], 'ö', [], { minLength: 4, maxLength: 5 }),
+      ).toEqual(['mökki', 'pöllö']);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
 });

@@ -1,14 +1,26 @@
 import type { Kysely } from 'kysely';
 import type { Database } from './schema.js';
 
+export interface DbRetryLogInfo {
+  severity: 'WARNING';
+  event: 'db_retry';
+  attempt: number;
+  max_retries: number;
+  delay_ms: number;
+  error_code: string;
+  message: string;
+}
+
 export interface ImmediateTransactionOptions {
   maxRetries?: number;
   retryDelayMs?: number;
+  onRetry?: (info: DbRetryLogInfo) => void;
 }
 
 export interface SingleWriteOptions {
   maxRetries?: number;
   retryDelayMs?: number;
+  onRetry?: (info: DbRetryLogInfo) => void;
 }
 
 const RETRYABLE_ERROR_CODES = new Set([
@@ -44,6 +56,47 @@ function delay(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+function sanitizeRetryMessage(raw: string): string {
+  return raw
+    .replace(/'[^']*'/g, "'?'")
+    .replace(/Bearer\s+\S+/gi, 'Bearer [redacted]')
+    .replace(/\b[0-9a-f]{32,}\b/gi, '[redacted]')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 200);
+}
+
+function emitDbRetryLog(
+  error: unknown,
+  attemptOneBased: number,
+  maxRetries: number,
+  delayMs: number,
+  onRetry?: (info: DbRetryLogInfo) => void,
+): void {
+  const rawCode = error instanceof Error ? (error as Error & { code?: unknown }).code : undefined;
+  const errorCode =
+    typeof rawCode === 'string' && rawCode.trim().length > 0 ? rawCode.trim() : 'UNKNOWN';
+  const rawMessage = error instanceof Error ? error.message : 'Transient database error';
+  const info: DbRetryLogInfo = {
+    severity: 'WARNING',
+    event: 'db_retry',
+    attempt: attemptOneBased,
+    max_retries: maxRetries,
+    delay_ms: delayMs,
+    error_code: errorCode,
+    message: sanitizeRetryMessage(rawMessage),
+  };
+
+  if (onRetry) {
+    onRetry(info);
+    return;
+  }
+
+  if (process.env.NODE_ENV !== 'test' && !process.env.VITEST) {
+    console.warn(JSON.stringify(info));
+  }
+}
+
 /**
  * Run a Kysely `BEGIN IMMEDIATE` transaction with transient contention/stream-expiry retry backoff.
  */
@@ -63,7 +116,9 @@ export async function runImmediateTransactionWithRetry<T>(
         throw error;
       }
       const jitterMs = Math.floor(Math.random() * retryDelayMs);
-      await delay(retryDelayMs * (attempt + 1) + jitterMs);
+      const waitMs = retryDelayMs * (attempt + 1) + jitterMs;
+      emitDbRetryLog(error, attempt + 1, maxRetries, waitMs, options.onRetry);
+      await delay(waitMs);
     }
   }
 }
@@ -87,7 +142,9 @@ export async function runSingleWriteWithRetry<T>(
         throw error;
       }
       const jitterMs = Math.floor(Math.random() * retryDelayMs);
-      await delay(retryDelayMs * (attempt + 1) + jitterMs);
+      const waitMs = retryDelayMs * (attempt + 1) + jitterMs;
+      emitDbRetryLog(error, attempt + 1, maxRetries, waitMs, options.onRetry);
+      await delay(waitMs);
     }
   }
 }

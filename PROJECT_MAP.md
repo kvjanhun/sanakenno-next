@@ -24,16 +24,16 @@ sanakenno-next/
       src/
         edge-middleware.ts   # Canonical 302 host redirect (next/www -> sanakenno.fi), hono/secure-headers security headers, zero-DB MAINTENANCE_MODE app & PWA static serving
         lib/                 # Shared server utilities (@hono/zod-validator error hook helper)
-        db/                  # 16-table Kysely Database<Schema>, dual SQLite (BEGIN IMMEDIATE) & repo-owned Turso/libSQL dialect (libsql-dialect.ts), pre-commit interactive & single-write transient retry policy (retry.ts), unified async 0001-0010 migration runner with post-commit backfill hooks (async-migrations.ts), deterministic seed
+        db/                  # 16-table Kysely Database<Schema>, dual SQLite (BEGIN IMMEDIATE) & repo-owned Turso/libSQL dialect (libsql-dialect.ts), pre-commit interactive & single-write transient retry policy with Cloud Logging `db_retry` JSON warnings (retry.ts), unified async 0001-0010 migration runner with post-commit backfill hooks (async-migrations.ts), deterministic seed
         features/
           health/            # System health & rotation headroom (GET /api/health)
-          puzzle/            # Finnish wordlist engine, DB-persisted precomputed puzzle payloads (`puzzles.computed_data`) + scalar metadata (`max_score`, `word_count`, `pangram_count`) covered by `idx_puzzles_active_meta`, pure rotation helpers (`puzzle-rotation.ts`), daily/slot puzzle RPC & single-query archive (GET /api/archive)
+          puzzle/            # Finnish 29-bit bitmask wordlist engine, DB-persisted precomputed puzzle payloads (`puzzles.computed_data`) + scalar metadata (`max_score`, `word_count`, `pangram_count`) covered by `idx_puzzles_active_meta`, pure rotation helpers (`puzzle-rotation.ts`), daily/slot puzzle RPC & single-query archive (GET /api/archive)
           player-auth/       # Passwordless player Bearer auth, session TTL, atomic single-use 15-min transfer tickets & 6-digit PIN pairing (POST /api/player/auth/transfer/ticket, /create, /use), Resend EU support, sliding-window rate limiters, active device count (GET /api/player/me)
           player-sync/       # Canonical single-table (`player_puzzle_states`) cross-device progress, derived stats, revealed-puzzle freeze, bulk transfer upsert (player-sync-bulk.queries.ts) & preference sync (GET /api/player/sync, POST /api/player/sync/progress, POST /api/player/sync/preferences)
           telemetry/         # Hardened public gameplay telemetry with sliding-window rate limiters & wordlist validation (POST /api/achievement, /api/failed-guess, /api/word-find)
           admin-auth/        # Argon2id admin cookie session auth & CSRF guardrails (POST /api/auth/*)
           admin-puzzles/     # Puzzle CRUD, swap, center override, preview, blocked words & 14-day schedule (POST/GET/DELETE /api/admin/*)
-          admin-suggestions/ # No-spoiler puzzle suggestion engine, curated pangram quality, combinations browser & rejections (GET/POST/DELETE /api/admin/*)
+          admin-suggestions/ # Single-wave no-spoiler puzzle suggestion engine with precomputed recent-penalty stats, curated pangram quality, combinations browser & rejections (GET/POST/DELETE /api/admin/*)
           admin-analytics/   # Achievement, failed-guess & per-puzzle word-find telemetry aggregations (GET /api/admin/*)
     admin/                   # @sanakenno/admin — Lazy-loaded TanStack Query admin panel (AdminLayout, LoginPage, PuzzleEditor, usePuzzleEditorQueries, PuzzleSlotControls, VariationsGrid, WordList, AdminWordListPanel, ManualPuzzleForm, BlockedWords, Schedule, CombinationsBrowser, SuggestionPanel, SuggestionRejections, Stats, WordData, WordFinds, useAdminStore, api/admin-client.ts)
     web/                     # @sanakenno/web — React 19 + TanStack Query + Hono RPC client + lucide-react icons
@@ -69,7 +69,7 @@ Daily puzzle rotation strictly follows `Europe/Helsinki` midnight.
 
 ### 3. Production Runtime & Database Persistence
 
-- Sanakenno runs on Google Cloud Run (`europe-north1`, `512Mi` RAM, `--max-instances 3`) backed by managed **Turso (libSQL)** in `aws-eu-north-1` (`kysely-libsql`), with `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` injected via GCP Secret Manager.
+- Sanakenno runs on Google Cloud Run (`europe-north1`, `512Mi` RAM, `--cpu-boost`, `--max-instances 3`) backed by managed **Turso (libSQL)** in `aws-eu-north-1` (`kysely-libsql`), with `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` injected via GCP Secret Manager.
 - The production Docker container runs compiled ESM JavaScript directly via `node packages/server/dist/index.js` (compiled from `@sanakenno/shared` and `@sanakenno/server`). Local development and Vitest suites use `better-sqlite3` (`kysely-sqlite`) with zero Turso account requirement.
 - Setting `MAINTENANCE_MODE=true` boots `createMaintenanceApp()` without opening any database (`200` on `/api/health`, `503` Finnish maintenance responses elsewhere).
 - `SIGTERM` and `SIGINT` handlers in `packages/server/src/index.ts` close incoming HTTP traffic, run `PRAGMA wal_checkpoint(TRUNCATE)` on local SQLite, and destroy the Kysely pool cleanly before container termination.

@@ -116,13 +116,30 @@ export async function getCombinationCandidateRows(
 ) {
   return db
     .selectFrom('combinations')
-    .selectAll()
+    .select(['letters', 'variations'])
     .where('max_word_count', '>=', minWords)
     .where('min_word_count', '<=', maxWords)
     .where('total_pangrams', '>=', 1)
     .where('total_pangrams', '<=', maxPangrams)
     .orderBy('max_word_count', 'asc')
     .execute();
+}
+
+export async function getAllPuzzlesSummary(
+  db: Kysely<Database>,
+): Promise<Array<{ slot: number; letters: string; center: string; is_active: number }>> {
+  const rows = await db
+    .selectFrom('puzzles')
+    .select(['slot', 'letters', 'center', 'is_active'])
+    .execute();
+  return rows
+    .map((r) => ({
+      slot: Number(r.slot),
+      letters: r.letters,
+      center: r.center,
+      is_active: Number(r.is_active),
+    }))
+    .sort((a, b) => a.slot - b.slot);
 }
 
 export async function getUsedLettersKeys(db: Kysely<Database>): Promise<Set<string>> {

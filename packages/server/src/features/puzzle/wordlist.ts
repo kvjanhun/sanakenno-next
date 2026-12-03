@@ -11,8 +11,14 @@ import {
 
 export { isPangram, scoreWord, type HintData, type HintPangramDetail };
 
+const FINNISH_ALPHABET_ORDER = 'abcdefghijklmnopqrstuvwxyzåäö';
+
 /** Valid Finnish alphabet letters for puzzle validation (a–ö, including å). */
-export const FINNISH_LETTERS = new Set('abcdefghijklmnopqrstuvwxyzåäö'.split(''));
+export const FINNISH_LETTERS = new Set(FINNISH_ALPHABET_ORDER.split(''));
+
+const LETTER_BIT_BY_CHAR = new Map<string, number>(
+  Array.from(FINNISH_ALPHABET_ORDER).map((ch, idx) => [ch, 1 << idx]),
+);
 
 /** Minimum valid puzzle word length in Sanakenno. */
 export const MIN_WORD_LENGTH = 4;
@@ -67,9 +73,20 @@ export interface VariationData {
   pangram_count: number;
 }
 
+interface WordBitmaskBucket {
+  words: string[];
+  masks: Int32Array;
+}
+
+interface WordBitmaskIndex {
+  allValidWords: WordBitmaskBucket;
+  shortWords: WordBitmaskBucket;
+}
+
 let _allWords = new Set<string>();
 let _lemmaMap = new Map<string, string>();
 let _wordlistLoaded = false;
+let _bitmaskIndex: WordBitmaskIndex | null = null;
 
 /**
  * Normalize a raw candidate word by trimming, lowercasing, and stripping hyphens.
@@ -111,6 +128,7 @@ export function loadWordlist(customPath?: string): Set<string> {
     _allWords = new Set();
     _lemmaMap = new Map();
     _wordlistLoaded = true;
+    _bitmaskIndex = null;
     return _allWords;
   }
 
@@ -132,6 +150,7 @@ export function loadWordlist(customPath?: string): Set<string> {
   _allWords = words;
   _lemmaMap = lemmaMap;
   _wordlistLoaded = true;
+  _bitmaskIndex = null;
   return _allWords;
 }
 
@@ -179,6 +198,49 @@ export function setWordlist(words: Iterable<string>): void {
   _allWords = normalized;
   _lemmaMap = lemmaMap;
   _wordlistLoaded = true;
+  _bitmaskIndex = null;
+}
+
+function wordToBitmask(word: string): number {
+  let mask = 0;
+  for (let i = 0; i < word.length; i += 1) {
+    const bit = LETTER_BIT_BY_CHAR.get(word[i]!);
+    if (bit === undefined) return -1;
+    mask |= bit;
+  }
+  return mask;
+}
+
+function getBitmaskIndex(): WordBitmaskIndex {
+  if (_bitmaskIndex) return _bitmaskIndex;
+
+  const sortedValid: string[] = [];
+  for (const word of _allWords) {
+    if (word.length >= MIN_WORD_LENGTH) {
+      sortedValid.push(word);
+    }
+  }
+  sortedValid.sort();
+
+  const allMasks = new Int32Array(sortedValid.length);
+  const shortWords: string[] = [];
+  const shortMasksList: number[] = [];
+
+  for (let i = 0; i < sortedValid.length; i += 1) {
+    const w = sortedValid[i]!;
+    const mask = wordToBitmask(w);
+    allMasks[i] = mask;
+    if (w.length <= 5) {
+      shortWords.push(w);
+      shortMasksList.push(mask);
+    }
+  }
+
+  _bitmaskIndex = {
+    allValidWords: { words: sortedValid, masks: allMasks },
+    shortWords: { words: shortWords, masks: Int32Array.from(shortMasksList) },
+  };
+  return _bitmaskIndex;
 }
 
 function ensureWordlist(): void {
@@ -217,15 +279,61 @@ export function puzzleWords(
   ensureWordlist();
   const letterList = parseLettersList(letters);
   const centerChar = center.trim().toLowerCase();
-  const allLetterSet = new Set(letterList);
-  const blockedSet = new Set(blockedWords.map((w) => normalizeWord(w)));
   const minLength = options.minLength ?? MIN_WORD_LENGTH;
   const maxLength = options.maxLength ?? Infinity;
+  if (minLength > maxLength) return [];
 
+  const blockedSet =
+    blockedWords.length > 0 ? new Set(blockedWords.map((w) => normalizeWord(w))) : null;
+
+  if (minLength >= MIN_WORD_LENGTH && centerChar.length === 1) {
+    const centerBit = LETTER_BIT_BY_CHAR.get(centerChar) ?? 0;
+    if (centerBit === 0) return [];
+
+    let allowedMask = 0;
+    let hasInvalidLetter = false;
+    for (const l of letterList) {
+      const bit = l.length === 1 ? LETTER_BIT_BY_CHAR.get(l) : undefined;
+      if (bit === undefined) {
+        hasInvalidLetter = true;
+      } else {
+        allowedMask |= bit;
+      }
+    }
+
+    if ((allowedMask & centerBit) === 0) return [];
+    if (options.pangramOnly && hasInvalidLetter) return [];
+
+    const index = getBitmaskIndex();
+    const isShortLookup = minLength === 4 && maxLength === 5 && !options.pangramOnly;
+    const bucket = isShortLookup ? index.shortWords : index.allValidWords;
+    const { words, masks } = bucket;
+    const disallowedMask = ~allowedMask;
+    const pangramOnly = Boolean(options.pangramOnly);
+    const matching: string[] = [];
+
+    for (let i = 0; i < words.length; i += 1) {
+      const mask = masks[i]!;
+      if (pangramOnly) {
+        if (mask !== allowedMask) continue;
+      } else if ((mask & disallowedMask) !== 0 || (mask & centerBit) === 0) {
+        continue;
+      }
+
+      const word = words[i]!;
+      if (!isShortLookup && (word.length < minLength || word.length > maxLength)) continue;
+      if (blockedSet !== null && blockedSet.has(word)) continue;
+      matching.push(word);
+    }
+
+    return matching;
+  }
+
+  const allLetterSet = new Set(letterList);
   const matching: string[] = [];
   for (const word of _allWords) {
-    if (blockedSet.has(word)) continue;
     if (word.length < minLength || word.length > maxLength) continue;
+    if (blockedSet !== null && blockedSet.has(word)) continue;
     if (!word.includes(centerChar)) continue;
 
     let allValid = true;

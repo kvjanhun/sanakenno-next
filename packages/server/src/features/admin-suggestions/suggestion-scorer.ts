@@ -146,27 +146,49 @@ export function qualityScore(grade: SuggestionQualityGrade): number {
   }
 }
 
-export function recentPenalty(
-  letters: string[],
-  center: string,
+export interface RecentPenaltyStats {
+  letterCounts: ReadonlyMap<string, number>;
+  centerCounts: ReadonlyMap<string, number>;
+}
+
+export function buildRecentPenaltyStats(
   recent: Array<{ letters: string; center: string }>,
-): number {
+): RecentPenaltyStats {
   const letterCounts = new Map<string, number>();
-  let centerCount = 0;
+  const centerCounts = new Map<string, number>();
 
   for (const row of recent) {
-    if (row.center === center) centerCount++;
+    centerCounts.set(row.center, (centerCounts.get(row.center) ?? 0) + 1);
     for (const letter of Array.from(normalizeLettersKey(row.letters))) {
       letterCounts.set(letter, (letterCounts.get(letter) ?? 0) + 1);
     }
   }
 
-  const letterPenalty = letters.reduce((sum, letter) => {
-    const count = letterCounts.get(letter) ?? 0;
-    return sum + Math.max(0, count - 2) * 4;
-  }, 0);
+  return { letterCounts, centerCounts };
+}
 
+export function recentPenaltyFromStats(
+  letters: string[],
+  center: string,
+  stats: RecentPenaltyStats,
+): number {
+  let letterPenalty = 0;
+  for (const letter of letters) {
+    const count = stats.letterCounts.get(letter) ?? 0;
+    if (count > 2) {
+      letterPenalty += (count - 2) * 4;
+    }
+  }
+  const centerCount = stats.centerCounts.get(center) ?? 0;
   return letterPenalty + centerCount * 8;
+}
+
+export function recentPenalty(
+  letters: string[],
+  center: string,
+  recent: Array<{ letters: string; center: string }>,
+): number {
+  return recentPenaltyFromStats(letters, center, buildRecentPenaltyStats(recent));
 }
 
 function intersectCount<T>(a: Set<T>, b: Set<T>): number {

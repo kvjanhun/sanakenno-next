@@ -1,5 +1,6 @@
 import argon2 from 'argon2';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { createApp } from '../../packages/server/src/app.js';
 import { createAdminUser } from '../../packages/server/src/features/admin-auth/admin-auth.queries.js';
 import { resetLoginRateLimit } from '../../packages/server/src/features/admin-auth/admin-auth.routes.js';
 import { setSuggestionQualityForTesting } from '../../packages/server/src/features/admin-suggestions/suggestion-scorer.js';
@@ -252,12 +253,91 @@ describe('Admin Suggestions & Combinations (Kysely + Hono integration)', () => {
         `${first.letters_key}:${first.center}`,
       );
     });
+
+    it('queries puzzles in a single wave, reuses single-active-puzzle neighbor overlaps (previousSlot === nextSlot), and adjusts counts/pangrams for blocked words', async () => {
+      setWordlist(['kamo', 'sako', 'kaamoksen', 'omena']);
+      await harness.db.deleteFrom('combinations').execute();
+      await harness.db
+        .insertInto('combinations')
+        .values([
+          {
+            letters: 'aekmnos',
+            total_pangrams: 1,
+            min_word_count: 20,
+            max_word_count: 35,
+            min_max_score: 90,
+            max_max_score: 130,
+            variations: JSON.stringify([
+              { center: 'a', word_count: 30, max_score: 110, pangrams: 1 },
+            ]),
+            in_rotation: 0,
+          },
+        ])
+        .execute();
+      await harness.db
+        .insertInto('blocked_words')
+        .values({ word: 'sako' })
+        .onConflict((oc) => oc.column('word').doNothing())
+        .execute();
+
+      setSuggestionQualityForTesting({ 'aekmnos:a': 'good' });
+
+      let puzzlesQueryCount = 0;
+      const spiedDb = harness.db.withPlugin({
+        transformQuery: (args) => args.node,
+        transformResult: (args) => Promise.resolve(args.result),
+      });
+      const executor = spiedDb.getExecutor();
+      const origExecute = executor.executeQuery.bind(executor);
+      executor.executeQuery = async (compiledQuery, queryId) => {
+        if (compiledQuery.sql.includes('"puzzles"')) {
+          puzzlesQueryCount += 1;
+        }
+        return origExecute(compiledQuery, queryId);
+      };
+      const spiedApp = createApp(spiedDb);
+
+      const res = await spiedApp.request('/api/admin/suggestion', {
+        headers: adminHeaders(),
+      });
+      expect(res.status).toBe(200);
+      expect(puzzlesQueryCount).toBe(1);
+
+      const suggestion = (await res.json()) as {
+        letters_key: string;
+        center: string;
+        word_count: number;
+        pangram_count: number;
+        pangrams: string[];
+        reasons: string[];
+        overlaps: {
+          previous: { slot: number | null; shared_short_words: number };
+          next: { slot: number | null; shared_short_words: number };
+        };
+      };
+      expect(suggestion.letters_key).toBe('aekmnos');
+      // Only slot 1 is active -> previousSlot === nextSlot === 1
+      expect(suggestion.overlaps.previous.slot).toBe(1);
+      expect(suggestion.overlaps.next.slot).toBe(1);
+      expect(suggestion.overlaps.previous.shared_short_words).toBe(
+        suggestion.overlaps.next.shared_short_words,
+      );
+      // 'sako' was blocked, leaving 'kamo', 'omena', 'kaamoksen' (3 words -> 'lyhyt' band, 1 pangram)
+      expect(suggestion.word_count).toBe(3);
+      expect(suggestion.pangram_count).toBe(1);
+      expect(suggestion.pangrams).toEqual(['kaamoksen']);
+      expect(suggestion.reasons).toHaveLength(4);
+      expect(suggestion.reasons[0]).toContain('(lyhyt)');
+      expect(suggestion.reasons[2]).toBe('Hyvä pangrammilaatu');
+      expect(suggestion.reasons[3]).toContain('lyhyiden sanojen naapuri-osumat');
+    });
   });
 
   describe('POST & DELETE /api/admin/suggestion-rejections', () => {
-    it('persists a suggestion rejection and omits it from future suggestions', async () => {
+    it('persists a suggestion rejection and omits both persisted and query-param rejections from future suggestions', async () => {
       setSuggestionQualityForTesting({
         'aekmnos:a': 'good',
+        'aekmnos:m': 'good',
         'eilmors:e': 'good',
       });
 
@@ -281,6 +361,15 @@ describe('Admin Suggestions & Combinations (Kysely + Hono integration)', () => {
       };
       expect(rejected.letters_key).toBe('aekmnos');
       expect(rejected.center).toBe('a');
+
+      // GET /api/admin/suggestion?declined=aekmnos:m must skip BOTH persisted aekmnos:a AND query-param aekmnos:m
+      const suggDuringReject = await harness.app.request(
+        '/api/admin/suggestion?declined=aekmnos%3Am',
+        { headers: adminHeaders() },
+      );
+      expect(suggDuringReject.status).toBe(200);
+      const picked = (await suggDuringReject.json()) as { letters_key: string; center: string };
+      expect(`${picked.letters_key}:${picked.center}`).toBe('eilmors:e');
 
       // List rejections
       const listRes = await harness.app.request('/api/admin/suggestion-rejections', {

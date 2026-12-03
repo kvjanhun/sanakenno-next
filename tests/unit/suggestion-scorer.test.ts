@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import {
+  buildRecentPenaltyStats,
   candidateReasons,
   letterOverlap,
   loadCuratedPangramQuality,
@@ -11,6 +12,7 @@ import {
   qualityLabel,
   qualityScore,
   recentPenalty,
+  recentPenaltyFromStats,
   selectCandidatePool,
   setSuggestionQualityForTesting,
   suggestionKey,
@@ -114,14 +116,32 @@ describe('Admin Suggestion Scorer (Pure Unit Tests)', () => {
   });
 
   describe('Overlap penalties with recent and neighboring puzzles', () => {
-    it('penalizes repeated letters and center repetition in recent puzzles', () => {
+    it('penalizes repeated letters and center repetition in recent puzzles and matches precomputed stats identically', () => {
       const recent = [
         { letters: 'a,e,i,k,l,n,s', center: 'k' },
         { letters: 'e,h,i,k,n,o,s', center: 'k' },
+        { letters: 'a,ä,ö,å,k,n,s', center: 'ä' },
+        { letters: 'ä,ö,å,e,k,l,s', center: 'ö' },
+        { letters: 'ä,ö,i,k,m,n,s', center: 'ä' },
       ];
       // center 'k' repeated twice gives centerCount (2) * 8 = 16
       const penalty = recentPenalty(['a', 'e', 'i', 'k', 'l', 'n', 's'], 'k', recent);
       expect(penalty).toBeGreaterThanOrEqual(16);
+
+      const stats = buildRecentPenaltyStats(recent);
+      const testCases: Array<{ letters: string[]; center: string }> = [
+        { letters: ['a', 'e', 'i', 'k', 'l', 'n', 's'], center: 'k' },
+        { letters: ['ä', 'ö', 'å', 'k', 'l', 'n', 's'], center: 'ä' },
+        // Repeated letters in candidate input must produce identical penalty
+        { letters: ['k', 'k', 'ä', 'ö', 's', 'n', 'a'], center: 'ö' },
+        { letters: ['b', 'c', 'd', 'f', 'g', 'p', 't'], center: 'z' },
+      ];
+
+      for (const tc of testCases) {
+        expect(recentPenaltyFromStats(tc.letters, tc.center, stats)).toBe(
+          recentPenalty(tc.letters, tc.center, recent),
+        );
+      }
     });
 
     it('calculates letter and short-word overlaps between neighbors', () => {

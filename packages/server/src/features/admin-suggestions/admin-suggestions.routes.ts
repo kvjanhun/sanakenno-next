@@ -22,7 +22,6 @@ import {
   getSuggestionRejectionById,
   getSuggestionRejections,
   insertSuggestionRejection,
-  persistedSuggestionRejectionKeys,
 } from './admin-suggestions.queries.js';
 import { parseVariations, suggestPuzzle } from './suggestion-engine.js';
 import { normalizeLettersKey } from './suggestion-scorer.js';
@@ -104,14 +103,13 @@ export function createAdminSuggestionsRoutes(db: Kysely<Database>) {
           .split(',')
           .map((s) => s.trim())
           .filter(Boolean);
-        const persistedDeclined = await persistedSuggestionRejectionKeys(db);
-        const allDeclined = [...clientDeclined, ...persistedDeclined];
 
         const minWords = q.min_words;
         const maxWords = q.max_words;
 
         const suggestion = await suggestPuzzle(db, {
-          declined: allDeclined,
+          declined: clientDeclined,
+          includePersistedRejections: true,
           minWords,
           maxWords,
         });

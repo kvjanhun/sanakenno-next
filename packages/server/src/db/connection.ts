@@ -15,6 +15,7 @@ import {
   isSqliteBusyError,
   runImmediateTransactionWithRetry,
   runSingleWriteWithRetry,
+  type DbRetryLogInfo,
   type ImmediateTransactionOptions,
   type SingleWriteOptions,
 } from './retry.js';
@@ -25,6 +26,7 @@ export {
   isSqliteBusyError,
   runImmediateTransactionWithRetry,
   runSingleWriteWithRetry,
+  type DbRetryLogInfo,
   type ImmediateTransactionOptions,
   type SingleWriteOptions,
 };
