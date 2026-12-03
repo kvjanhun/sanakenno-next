@@ -1,6 +1,6 @@
 import type { Kysely } from 'kysely';
 import type { Database } from '../../db/schema.js';
-import { normalizeLettersKey, suggestionKey } from './suggestion-scorer.js';
+import { suggestionKey } from './suggestion-scorer.js';
 
 export interface CombinationFilterOptions {
   requires?: string;
@@ -140,24 +140,6 @@ export async function getAllPuzzlesSummary(
       is_active: Number(r.is_active),
     }))
     .sort((a, b) => a.slot - b.slot);
-}
-
-export async function getUsedLettersKeys(db: Kysely<Database>): Promise<Set<string>> {
-  const rows = await db.selectFrom('puzzles').select('letters').execute();
-  return new Set(rows.map((r) => normalizeLettersKey(r.letters)));
-}
-
-export async function getRecentPuzzles(
-  db: Kysely<Database>,
-  limit = 7,
-): Promise<Array<{ slot: number; letters: string; center: string }>> {
-  const rows = await db
-    .selectFrom('puzzles')
-    .select(['slot', 'letters', 'center'])
-    .orderBy('slot', 'desc')
-    .limit(limit)
-    .execute();
-  return rows.map((r) => ({ slot: Number(r.slot), letters: r.letters, center: r.center }));
 }
 
 export async function getSuggestionRejections(db: Kysely<Database>) {

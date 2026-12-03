@@ -78,7 +78,9 @@ describe('DB Retry Observability & Parameter Redaction (Spec 51 integration)', (
           async () => {
             singleAttempts += 1;
             if (singleAttempts === 1) {
-              const err = new Error("SQLITE_BUSY: locked 'pii@example.com'") as Error & {
+              const err = new Error(
+                "SQLITE_BUSY: can't lock 'pii@example.com' or 'o''brien'",
+              ) as Error & {
                 code: string;
               };
               err.code = 'SQLITE_BUSY';
@@ -96,7 +98,9 @@ describe('DB Retry Observability & Parameter Redaction (Spec 51 integration)', (
           max_retries: 2,
           error_code: 'SQLITE_BUSY',
         });
+        expect(logged.message).toContain("can't lock '?' or '?'");
         expect(logged.message).not.toContain('pii@example.com');
+        expect(logged.message).not.toContain('brien');
       } finally {
         process.env.NODE_ENV = prevNodeEnv;
         if (prevVitest !== undefined) process.env.VITEST = prevVitest;

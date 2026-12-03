@@ -27,6 +27,12 @@ export {
   type SlotScheduleRelation,
 };
 
+function toNonNegativeIntOrNull(val: unknown): number | null {
+  if (val === null || val === undefined) return null;
+  const num = Number(val);
+  return Number.isInteger(num) && num >= 0 ? num : null;
+}
+
 export interface PuzzleRow {
   slot: number;
   letters: string;
@@ -211,17 +217,15 @@ export async function getPuzzleRowBySlot(
     return null;
   }
 
+  const toNumOrNull = (val: unknown) => (val === null || val === undefined ? null : Number(val));
+
   return {
     slot: Number(row.slot),
     letters: row.letters,
     center: row.center,
-    max_score: row.max_score !== null && row.max_score !== undefined ? Number(row.max_score) : null,
-    word_count:
-      row.word_count !== null && row.word_count !== undefined ? Number(row.word_count) : null,
-    pangram_count:
-      row.pangram_count !== null && row.pangram_count !== undefined
-        ? Number(row.pangram_count)
-        : null,
+    max_score: toNumOrNull(row.max_score),
+    word_count: toNumOrNull(row.word_count),
+    pangram_count: toNumOrNull(row.pangram_count),
     computed_data: row.computed_data ?? null,
   };
 }
@@ -272,7 +276,11 @@ async function resolveOrBackfillPuzzleData(
       .where((eb) =>
         eb.or([
           eb('computed_data', 'is', null),
+          ...(typeof row.computed_data === 'string'
+            ? [eb('computed_data', '=', row.computed_data)]
+            : []),
           eb('word_count', 'is', null),
+          eb('pangram_count', 'is', null),
           eb('max_score', 'is', null),
         ]),
       )
@@ -426,18 +434,8 @@ export async function getArchiveMetadata(
     const row = slotToRow.get(slot);
     if (!row) continue;
 
-    const parsedMaxScore =
-      row.max_score !== null && row.max_score !== undefined ? Number(row.max_score) : null;
-    let maxScore =
-      parsedMaxScore !== null && Number.isInteger(parsedMaxScore) && parsedMaxScore >= 0
-        ? parsedMaxScore
-        : null;
-    const parsedWordCount =
-      row.word_count !== null && row.word_count !== undefined ? Number(row.word_count) : null;
-    let wordCount =
-      parsedWordCount !== null && Number.isInteger(parsedWordCount) && parsedWordCount >= 0
-        ? parsedWordCount
-        : null;
+    let maxScore = toNonNegativeIntOrNull(row.max_score);
+    let wordCount = toNonNegativeIntOrNull(row.word_count);
     if (maxScore === null || wordCount === null) {
       if (blockedWords === null) {
         blockedWords = await getBlockedWords(db);

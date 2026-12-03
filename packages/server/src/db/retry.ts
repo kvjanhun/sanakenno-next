@@ -58,7 +58,7 @@ function delay(ms: number): Promise<void> {
 
 function sanitizeRetryMessage(raw: string): string {
   return raw
-    .replace(/'[^']*'/g, "'?'")
+    .replace(/(?<!\w)'(?:''|[^'])*'/g, "'?'")
     .replace(/Bearer\s+\S+/gi, 'Bearer [redacted]')
     .replace(/\b[0-9a-f]{32,}\b/gi, '[redacted]')
     .replace(/\s+/g, ' ')

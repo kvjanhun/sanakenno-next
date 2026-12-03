@@ -377,4 +377,35 @@ describe('Puzzle Scalar Metadata & Covered Projections (Spec 50 integration)', (
     });
     expect(logoutAdminRes.status).toBe(200);
   });
+
+  it('self-heals malformed non-null computed_data even when scalar columns are non-null', async () => {
+    await harness.db
+      .insertInto('puzzles')
+      .values({
+        slot: 1,
+        letters: 'a,e,i,k,l,n,s',
+        center: 'a',
+        is_active: 1,
+        max_score: 50,
+        word_count: 10,
+        pangram_count: 1,
+        computed_data: '{malformed-json',
+      })
+      .execute();
+
+    const res = await harness.app.request('/api/puzzle/1');
+    expect(res.status).toBe(200);
+
+    const expected = computePuzzle('a,e,i,k,l,n,s', 'a', []);
+    const repaired = await harness.db
+      .selectFrom('puzzles')
+      .select(['max_score', 'word_count', 'pangram_count', 'computed_data'])
+      .where('slot', '=', 1)
+      .executeTakeFirstOrThrow();
+
+    expect(repaired.max_score).toBe(expected.max_score);
+    expect(repaired.word_count).toBe(expected.hint_data.word_count);
+    expect(repaired.pangram_count).toBe(expected.hint_data.pangram_count);
+    expect(() => JSON.parse(repaired.computed_data!)).not.toThrow();
+  });
 });

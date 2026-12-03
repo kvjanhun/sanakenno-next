@@ -73,31 +73,6 @@ export function deriveNeighbourSlotsFromActive(
   return { prev_slot: prevSlot, next_slot: nextSlot };
 }
 
-export async function getNeighbourSlots(
-  db: Kysely<Database>,
-  slot: number,
-): Promise<{ prev_slot: number | null; next_slot: number | null }> {
-  const [prevRow, nextRow] = await Promise.all([
-    db
-      .selectFrom('puzzles')
-      .select((eb) => eb.fn.max<number | null>('slot').as('prev_slot'))
-      .where('is_active', '=', 1)
-      .where('slot', '<', slot)
-      .executeTakeFirst(),
-    db
-      .selectFrom('puzzles')
-      .select((eb) => eb.fn.min<number | null>('slot').as('next_slot'))
-      .where('is_active', '=', 1)
-      .where('slot', '>', slot)
-      .executeTakeFirst(),
-  ]);
-
-  return {
-    prev_slot: prevRow?.prev_slot != null ? Number(prevRow.prev_slot) : null,
-    next_slot: nextRow?.next_slot != null ? Number(nextRow.next_slot) : null,
-  };
-}
-
 export async function findDuplicateConflicts(
   db: Kysely<Database>,
   lettersKey: string,

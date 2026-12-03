@@ -1,5 +1,5 @@
 import { getHelsinkiDateString, type RankName } from '@sanakenno/shared';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../../packages/server/src/app.js';
 import {
   DEFAULT_SEED_WORDS,
@@ -283,55 +283,70 @@ describe('Public Telemetry Endpoints (Kysely + Hono integration)', () => {
         .onConflict((oc) => oc.column('key').doUpdateSet({ value: '2026-01-01' }))
         .execute();
 
-      const executedSql: string[] = [];
-      const spiedDb = harness.db.withPlugin({
-        transformQuery: (args) => args.node,
-        transformResult: (args) => Promise.resolve(args.result),
-      });
-      const executor = spiedDb.getExecutor();
-      const origExecute = executor.executeQuery.bind(executor);
-      executor.executeQuery = async (compiledQuery, queryId) => {
-        executedSql.push(compiledQuery.sql);
-        return origExecute(compiledQuery, queryId);
-      };
-      const spiedApp = createApp(spiedDb);
+      const txSpy = vi.spyOn(harness.db, 'transaction');
 
-      // Warm slot 1 computed_data first
-      await spiedApp.request('/api/word-find', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ word: 'kana', puzzle_number: 1 }),
-      });
-      executedSql.length = 0;
+      try {
+        // Warm slot 1 computed_data first
+        await harness.app.request('/api/word-find', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ word: 'kana', puzzle_number: 1 }),
+        });
+        txSpy.mockClear();
 
-      const achRes = await spiedApp.request('/api/achievement', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          puzzle_number: 1,
-          rank: 'Onnistuja',
-          score: 20,
-          max_score: 27,
-          words_found: 5,
-        }),
-      });
-      expect(achRes.status).toBe(201);
+        const achRes = await harness.app.request('/api/achievement', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            puzzle_number: 1,
+            rank: 'Onnistuja',
+            score: 20,
+            max_score: 27,
+            words_found: 5,
+          }),
+        });
+        expect(achRes.status).toBe(201);
 
-      const fgRes = await spiedApp.request('/api/failed-guess', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ word: 'kasa', date: '2026-01-01' }),
-      });
-      expect(fgRes.status).toBe(200);
+        const fgRes = await harness.app.request('/api/failed-guess', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ word: 'kasa', date: '2026-01-01' }),
+        });
+        expect(fgRes.status).toBe(200);
 
-      const wfRes = await spiedApp.request('/api/word-find', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ word: 'kana', puzzle_number: 1 }),
-      });
-      expect(wfRes.status).toBe(200);
+        const wfRes = await harness.app.request('/api/word-find', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ word: 'kana', puzzle_number: 1 }),
+        });
+        expect(wfRes.status).toBe(200);
 
-      expect(executedSql.some((s) => /begin\s+immediate/i.test(s))).toBe(false);
+        expect(txSpy).not.toHaveBeenCalled();
+
+        const [achRow, fgRow, wfRow] = await Promise.all([
+          harness.db
+            .selectFrom('achievements')
+            .select('rank')
+            .where('puzzle_number', '=', 1)
+            .executeTakeFirst(),
+          harness.db
+            .selectFrom('failed_guesses')
+            .select('count')
+            .where('word', '=', 'kasa')
+            .executeTakeFirst(),
+          harness.db
+            .selectFrom('word_finds')
+            .select('count')
+            .where('word', '=', 'kana')
+            .where('puzzle_number', '=', 1)
+            .executeTakeFirst(),
+        ]);
+        expect(achRow?.rank).toBe('Onnistuja');
+        expect(Number(fgRow?.count)).toBe(1);
+        expect(Number(wfRow?.count)).toBe(2);
+      } finally {
+        txSpy.mockRestore();
+      }
     });
   });
 });
