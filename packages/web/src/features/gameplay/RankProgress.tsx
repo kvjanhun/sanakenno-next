@@ -115,24 +115,28 @@ export function RankProgress({
             }}
           />
 
-          {INTERMEDIATE_RANKS.map((r) => (
-            <div
-              key={r.name}
-              data-testid={`rank-notch-${r.pct}`}
-              data-rank={r.name}
-              title={`${r.name} (${r.pct}%)`}
-              className="absolute pointer-events-none z-10"
-              style={{
-                left: `${r.pct}%`,
-                top: '2.5px',
-                bottom: '2.5px',
-                width: 'var(--border-width)',
-                borderRadius: '9999px',
-                transform: 'translateX(-50%)',
-                backgroundColor: 'var(--color-rank-notch)',
-              }}
-            />
-          ))}
+          {INTERMEDIATE_RANKS.map((r) => {
+            const isFilled = totalProgress > r.pct;
+            return (
+              <div
+                key={r.name}
+                data-testid={`rank-notch-${r.pct}`}
+                data-rank={r.name}
+                data-filled={isFilled ? 'true' : 'false'}
+                title={`${r.name} (${r.pct}%)`}
+                className="absolute top-0 bottom-0 pointer-events-none z-10"
+                style={{
+                  left: `${r.pct}%`,
+                  width: '1px',
+                  transformOrigin: 'left center',
+                  transform: 'scaleX(var(--rank-notch-scale))',
+                  backgroundColor: isFilled
+                    ? 'var(--color-rank-notch-filled)'
+                    : 'var(--color-rank-notch)',
+                }}
+              />
+            );
+          })}
         </div>
 
         {!showRanks && (

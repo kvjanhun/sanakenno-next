@@ -45,7 +45,8 @@
   --color-error: #dc2626;
   --color-on-error: #ffffff;
   --color-on-tier: #ffffff;
-  --color-rank-notch: color-mix(in srgb, var(--color-on-accent) 45%, transparent);
+  --color-rank-notch: color-mix(in srgb, var(--color-text-primary) 28%, transparent);
+  --color-rank-notch-filled: color-mix(in srgb, var(--color-on-accent) 60%, transparent);
 
   /* Achievement tier tokens */
   --color-tier-bronze: #b45309;
@@ -66,12 +67,14 @@
   --border-width: 1px;
   --border-width-strong: 1.5px;
   --word-cursor-width: 1.5px;
+  --rank-notch-scale: 1;
 }
 
 @media (min-resolution: 2dppx) {
   :root {
     --border-width: 0.5px;
     --border-width-strong: 1px;
+    --rank-notch-scale: 0.5;
   }
 }
 
@@ -93,7 +96,8 @@
     --color-error: #f87171;
     --color-on-error: #1a1a1a;
     --color-on-tier: #1a1a1a;
-    --color-rank-notch: color-mix(in srgb, var(--color-text-primary) 22%, transparent);
+    --color-rank-notch: color-mix(in srgb, var(--color-text-primary) 40%, transparent);
+    --color-rank-notch-filled: color-mix(in srgb, var(--color-on-accent) 55%, transparent);
     /* Achievement tier tokens */
     --color-tier-bronze: #e08a3c;
     --color-tier-silver: #7c93b2;
@@ -123,7 +127,8 @@
   --color-error: #f87171;
   --color-on-error: #1a1a1a;
   --color-on-tier: #1a1a1a;
-  --color-rank-notch: color-mix(in srgb, var(--color-text-primary) 22%, transparent);
+  --color-rank-notch: color-mix(in srgb, var(--color-text-primary) 40%, transparent);
+  --color-rank-notch-filled: color-mix(in srgb, var(--color-on-accent) 55%, transparent);
   /* Achievement tier tokens */
   --color-tier-bronze: #e08a3c;
   --color-tier-silver: #7c93b2;

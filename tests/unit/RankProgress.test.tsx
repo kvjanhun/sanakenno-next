@@ -73,11 +73,22 @@ describe('RankProgress Component', () => {
     expect(fill).toHaveStyle({ width: '20%' });
 
     // 5 intermediate rank notches: 2%, 10%, 20%, 40%, 70%
-    expect(screen.getByTestId('rank-notch-2')).toHaveAttribute('data-rank', 'Hyvä alku');
-    expect(screen.getByTestId('rank-notch-10')).toHaveAttribute('data-rank', 'Nyt mennään!');
-    expect(screen.getByTestId('rank-notch-20')).toHaveAttribute('data-rank', 'Onnistuja');
-    expect(screen.getByTestId('rank-notch-40')).toHaveAttribute('data-rank', 'Sanavalmis');
-    expect(screen.getByTestId('rank-notch-70')).toHaveAttribute('data-rank', 'Ällistyttävä');
+    const expectedNotches = [
+      { pct: 2, rank: 'Hyvä alku', filled: true },
+      { pct: 10, rank: 'Nyt mennään!', filled: true },
+      { pct: 20, rank: 'Onnistuja', filled: false },
+      { pct: 40, rank: 'Sanavalmis', filled: false },
+      { pct: 70, rank: 'Ällistyttävä', filled: false },
+    ];
+    for (const { pct, rank: notchRank, filled } of expectedNotches) {
+      const notch = screen.getByTestId(`rank-notch-${pct}`);
+      expect(notch).toHaveAttribute('data-rank', notchRank);
+      expect(notch).toHaveAttribute('data-filled', filled ? 'true' : 'false');
+      expect(notch).toHaveClass('top-0', 'bottom-0');
+      expect(notch).toHaveStyle({
+        backgroundColor: filled ? 'var(--color-rank-notch-filled)' : 'var(--color-rank-notch)',
+      });
+    }
 
     // 3 unassisted milestone blips beside the bar
     expect(screen.getByTestId('milestone-pip-25')).toHaveAttribute('data-state', 'open');
