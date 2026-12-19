@@ -43,14 +43,14 @@ export function AnnouncementBanner(): React.JSX.Element | null {
   const cardStyle: React.CSSProperties = isAchievement
     ? {
         background: `linear-gradient(90deg, color-mix(in srgb, ${tone} 14%, var(--color-bg-primary)) 0%, var(--color-bg-primary) 72%)`,
-        border: `1.5px solid color-mix(in srgb, ${tone} 68%, var(--color-border))`,
-        borderLeft: `4px solid ${tone}`,
+        border: `var(--border-width) solid color-mix(in srgb, ${tone} 68%, var(--color-border))`,
+        borderLeft: `2.5px solid ${tone}`,
         boxShadow: `0 4px 12px var(--color-button-shadow), 0 0 10px color-mix(in srgb, ${tone} 15%, transparent)`,
       }
     : {
         background: `color-mix(in srgb, ${tone} 6%, var(--color-bg-primary))`,
-        border: `1px solid color-mix(in srgb, ${tone} 42%, var(--color-border))`,
-        borderLeft: `4px solid ${tone}`,
+        border: `var(--border-width) solid color-mix(in srgb, ${tone} 42%, var(--color-border))`,
+        borderLeft: `2.5px solid ${tone}`,
         boxShadow: '0 4px 12px var(--color-button-shadow)',
       };
 
@@ -126,7 +126,7 @@ export function AnnouncementBanner(): React.JSX.Element | null {
             style={{
               background: `color-mix(in srgb, ${tone} 18%, transparent)`,
               color: tone,
-              border: `1px solid color-mix(in srgb, ${tone} 40%, transparent)`,
+              border: `var(--border-width) solid color-mix(in srgb, ${tone} 40%, transparent)`,
             }}
           >
             {activeAnnouncement.tierName}

@@ -39,9 +39,9 @@ export function PaletteSwatches({
             style={{
               backgroundColor: paletteAccent(id, scheme),
               border: selected
-                ? '2px solid var(--color-text-primary)'
-                : '1px solid var(--color-border)',
-              boxShadow: selected ? 'inset 0 0 0 2px var(--color-bg-primary)' : undefined,
+                ? 'var(--border-width-strong) solid var(--color-text-primary)'
+                : 'var(--border-width) solid var(--color-border)',
+              boxShadow: selected ? 'inset 0 0 0 1.5px var(--color-bg-primary)' : undefined,
               boxSizing: 'border-box',
             }}
           >

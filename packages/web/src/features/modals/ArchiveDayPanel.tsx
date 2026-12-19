@@ -139,7 +139,7 @@ export function ArchiveDayPanel({
             className="w-7 h-7 rounded-lg flex items-center justify-center text-xs font-semibold"
             style={{
               backgroundColor: 'var(--color-bg-primary)',
-              border: '1px solid var(--color-border)',
+              border: 'var(--border-width) solid var(--color-border)',
               color: 'var(--color-text-primary)',
             }}
           >

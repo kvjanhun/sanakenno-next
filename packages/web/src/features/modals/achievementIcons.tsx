@@ -87,8 +87,11 @@ export function HexagonMedallion({
         <polygon
           points="20,2 36,11 36,29 20,38 4,29 4,11"
           stroke={isActivated && tierToken ? tierToken : 'var(--color-border)'}
-          strokeWidth={isActivated ? '2.5' : '1.5'}
+          vectorEffect="non-scaling-stroke"
           strokeLinejoin="round"
+          style={{
+            strokeWidth: isActivated ? 'var(--border-width-strong)' : 'var(--border-width)',
+          }}
           fill={
             isActivated && tierToken
               ? `color-mix(in srgb, ${tierToken} 18%, var(--color-bg-primary))`

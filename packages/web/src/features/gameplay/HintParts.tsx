@@ -34,7 +34,7 @@ export function UpgradeButton({ onClick }: { onClick: () => void }): React.JSX.E
       style={{
         backgroundColor: 'var(--color-bg-primary)',
         color: 'var(--color-accent)',
-        border: '1px solid var(--color-accent)',
+        border: 'var(--border-width) solid var(--color-accent)',
         boxShadow: '0 1px 2px var(--color-button-shadow)',
       }}
     >

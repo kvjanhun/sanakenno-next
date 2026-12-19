@@ -261,7 +261,7 @@ export function ArchiveModal({
           className="m-auto w-[calc(100%-2rem)] max-w-xs rounded-xl p-4 open:flex flex-col gap-3 shadow-xl outline-none backdrop:bg-black/50"
           style={{
             backgroundColor: 'var(--color-bg-primary)',
-            border: '1px solid var(--color-border)',
+            border: 'var(--border-width) solid var(--color-border)',
             color: 'var(--color-text-primary)',
           }}
           onCancel={(e) => {

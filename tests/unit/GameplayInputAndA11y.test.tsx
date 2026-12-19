@@ -66,6 +66,46 @@ describe('Gameplay Input, Lemmas & Honeycomb A11y', () => {
     expect(screen.getByTestId('word-input')).toHaveStyle({ fontSize: '18px', height: '38px' });
   });
 
+  it('WordInput renders the aria-hidden cursor only when idle and not allFound', () => {
+    const allLetters = new Set(['a', 'e', 'i', 'k', 'l', 'n', 's']);
+    const { rerender } = render(
+      <WordInput
+        currentWord=""
+        center="a"
+        allLetters={allLetters}
+        shake={false}
+        allFound={false}
+      />,
+    );
+    const cursor = screen.getByTestId('word-cursor');
+    expect(cursor).toBeInTheDocument();
+    expect(cursor).toHaveAttribute('aria-hidden', 'true');
+    expect(screen.getByTestId('word-input')).toHaveTextContent('');
+
+    rerender(
+      <WordInput
+        currentWord="kansa"
+        center="a"
+        allLetters={allLetters}
+        shake={false}
+        allFound={false}
+      />,
+    );
+    expect(screen.queryByTestId('word-cursor')).not.toBeInTheDocument();
+
+    rerender(
+      <WordInput
+        currentWord=""
+        center="a"
+        allLetters={allLetters}
+        shake={false}
+        allFound
+        wordCount={2}
+      />,
+    );
+    expect(screen.queryByTestId('word-cursor')).not.toBeInTheDocument();
+  });
+
   it('useKeyboard accepts å and ignores Enter/Space when an interactive button has focus', () => {
     const onLetter = vi.fn();
     const onEnter = vi.fn();

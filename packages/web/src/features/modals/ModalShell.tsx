@@ -78,7 +78,7 @@ export function ModalShell({
       className={`m-auto w-[calc(100%-2rem)] max-w-sm rounded-2xl overflow-hidden open:flex flex-col max-h-[88dvh] shadow-xl outline-none backdrop:bg-black/60 p-0 ${className}`}
       style={{
         backgroundColor: 'var(--color-bg-primary)',
-        border: '1px solid var(--color-border)',
+        border: 'var(--border-width) solid var(--color-border)',
         color: 'var(--color-text-primary)',
         ...style,
       }}

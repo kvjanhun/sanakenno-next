@@ -126,7 +126,7 @@ export function RankProgress({
                 left: `${r.pct}%`,
                 top: '2.5px',
                 bottom: '2.5px',
-                width: '1px',
+                width: 'var(--border-width)',
                 borderRadius: '9999px',
                 transform: 'translateX(-50%)',
                 backgroundColor: 'var(--color-rank-notch)',
@@ -191,7 +191,7 @@ export function RankProgress({
             right: 0,
             zIndex: 20,
             background: 'var(--color-bg-primary)',
-            border: '1px solid var(--color-border)',
+            border: 'var(--border-width) solid var(--color-border)',
             borderRadius: '0 0 10px 10px',
             marginTop: '0.35rem',
             boxShadow: '0 4px 16px var(--color-button-shadow)',
@@ -201,7 +201,7 @@ export function RankProgress({
           <div
             data-testid="rank-panel-no-hints"
             style={{
-              borderBottom: '1px solid var(--color-border)',
+              borderBottom: 'var(--border-width) solid var(--color-border)',
               padding: '0.65rem 0.85rem',
               background: 'var(--color-bg-secondary)',
             }}

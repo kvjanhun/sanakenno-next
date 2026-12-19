@@ -46,7 +46,8 @@ export function AchievementsList({ stats, streak }: AchievementsListProps): Reac
         className="p-3 rounded-xl flex flex-col gap-2 transition-all"
         style={{
           background: 'color-mix(in srgb, var(--color-accent) 8%, var(--color-bg-secondary))',
-          border: '1px solid color-mix(in srgb, var(--color-accent) 22%, var(--color-border))',
+          border:
+            'var(--border-width) solid color-mix(in srgb, var(--color-accent) 22%, var(--color-border))',
         }}
       >
         <div className="flex items-center justify-between">
@@ -82,7 +83,7 @@ export function AchievementsList({ stats, streak }: AchievementsListProps): Reac
             className="flex items-center gap-1 px-2.5 py-0.5 rounded-md text-xs font-sans font-bold tabular-nums"
             style={{
               background: 'var(--color-bg-primary)',
-              border: '1px solid var(--color-border)',
+              border: 'var(--border-width) solid var(--color-border)',
               color: 'var(--color-text-primary)',
             }}
           >
@@ -130,10 +131,10 @@ export function AchievementsList({ stats, streak }: AchievementsListProps): Reac
             style={{
               background: 'var(--color-bg-secondary)',
               border: isMaxCompleted
-                ? '1px solid var(--color-tier-master)'
+                ? 'var(--border-width) solid var(--color-tier-master)'
                 : currentTierToken
-                  ? `1px solid color-mix(in srgb, ${currentTierToken} 35%, var(--color-border))`
-                  : '1px solid var(--color-border)',
+                  ? `var(--border-width) solid color-mix(in srgb, ${currentTierToken} 35%, var(--color-border))`
+                  : 'var(--border-width) solid var(--color-border)',
               boxShadow: isMaxCompleted
                 ? '0 0 16px color-mix(in srgb, var(--color-tier-master) 20%, transparent)'
                 : currentTierToken
@@ -163,7 +164,7 @@ export function AchievementsList({ stats, streak }: AchievementsListProps): Reac
                       style={{
                         background: `color-mix(in srgb, ${currentTierToken} 18%, transparent)`,
                         color: currentTierToken,
-                        border: `1px solid color-mix(in srgb, ${currentTierToken} 40%, transparent)`,
+                        border: `var(--border-width) solid color-mix(in srgb, ${currentTierToken} 40%, transparent)`,
                       }}
                     >
                       {item.currentTier.name}
@@ -207,7 +208,7 @@ export function AchievementsList({ stats, streak }: AchievementsListProps): Reac
             <div className="relative pt-1 pb-0.5">
               {/* Connected Track Line behind nodes */}
               <div
-                className="absolute left-[10%] right-[10%] top-[9px] h-1 rounded-full z-0 overflow-hidden"
+                className="absolute left-[10%] right-[10%] top-[12px] h-[2px] rounded-full z-0 overflow-hidden"
                 style={{ background: 'var(--color-bg-primary)' }}
               >
                 <div
@@ -240,8 +241,8 @@ export function AchievementsList({ stats, streak }: AchievementsListProps): Reac
                         style={{
                           background: isUnlocked ? tokenColor : 'var(--color-bg-primary)',
                           border: isUnlocked
-                            ? `2px solid ${tokenColor}`
-                            : '1.5px solid var(--color-border)',
+                            ? `var(--border-width-strong) solid ${tokenColor}`
+                            : 'var(--border-width) solid var(--color-border)',
                           boxShadow: isUnlocked
                             ? `0 0 8px color-mix(in srgb, ${tokenColor} 45%, transparent)`
                             : 'none',

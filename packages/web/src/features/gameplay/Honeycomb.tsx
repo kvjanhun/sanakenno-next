@@ -208,7 +208,7 @@ export function Honeycomb({
                 style={{
                   fill: 'url(#hex-outer-grad)',
                   stroke: 'var(--color-hex-stroke)',
-                  strokeWidth: '1.5',
+                  strokeWidth: 'var(--border-width)',
                   transform: pressedHexIndex === i ? 'scale(0.92)' : 'scale(1)',
                   transformOrigin: `${hex.x}px ${hex.y}px`,
                   opacity: pressedHexIndex === i ? 0.78 : 1,
@@ -291,7 +291,7 @@ export function Honeycomb({
               style={{
                 fill: 'var(--color-accent)',
                 stroke: 'var(--color-accent)',
-                strokeWidth: '1.5',
+                strokeWidth: 'var(--border-width)',
                 transform: pressedHexIndex === i ? 'scale(0.92)' : 'scale(1)',
                 transformOrigin: `${hex.x}px ${hex.y}px`,
                 opacity: pressedHexIndex === i ? 0.78 : 1,

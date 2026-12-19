@@ -216,7 +216,8 @@ describe('Integrated Gameplay Flow (in-process)', () => {
     // 6. Test space key shuffles outer letters without typing space
     const initialOuter = [...useGameStore.getState().outerLetters];
     fireEvent.keyDown(window, { key: ' ' });
-    expect(screen.getByTestId('word-input')).toHaveTextContent('|');
+    expect(screen.getByTestId('word-input')).toHaveTextContent('');
+    expect(screen.getByTestId('word-cursor')).toBeInTheDocument();
     expect(useGameStore.getState().outerLetters).toHaveLength(initialOuter.length);
 
     // 7. Unmount and remount: simulate page reload and verify state restore from localStorage

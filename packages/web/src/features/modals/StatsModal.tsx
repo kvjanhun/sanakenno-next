@@ -81,7 +81,7 @@ export function StatsModal({
             className="flex rounded-lg p-1 gap-1"
             style={{
               background: 'var(--color-bg-secondary)',
-              border: '1px solid var(--color-border)',
+              border: 'var(--border-width) solid var(--color-border)',
             }}
             role="tablist"
             aria-label="Tilastojen välilehdet"
@@ -140,7 +140,7 @@ export function StatsModal({
             className="p-3 rounded-xl flex flex-col gap-2 transition-all"
             style={{
               background: 'var(--color-bg-secondary)',
-              border: '1px solid var(--color-border)',
+              border: 'var(--border-width) solid var(--color-border)',
             }}
             data-stats-section="all-games"
           >
@@ -180,14 +180,14 @@ export function StatsModal({
               style={{
                 background: 'color-mix(in srgb, var(--color-accent) 8%, var(--color-bg-primary))',
                 border:
-                  '1px solid color-mix(in srgb, var(--color-accent) 22%, var(--color-border))',
+                  'var(--border-width) solid color-mix(in srgb, var(--color-accent) 22%, var(--color-border))',
               }}
             >
               <div
                 className="flex flex-col items-center"
                 style={{
                   borderRight:
-                    '1px solid color-mix(in srgb, var(--color-accent) 22%, var(--color-border))',
+                    'var(--border-width) solid color-mix(in srgb, var(--color-accent) 22%, var(--color-border))',
                 }}
               >
                 <span className="text-[10px]" style={{ color: 'var(--color-text-secondary)' }}>
@@ -204,7 +204,7 @@ export function StatsModal({
                 className="flex flex-col items-center"
                 style={{
                   borderRight:
-                    '1px solid color-mix(in srgb, var(--color-accent) 22%, var(--color-border))',
+                    'var(--border-width) solid color-mix(in srgb, var(--color-accent) 22%, var(--color-border))',
                 }}
               >
                 <span className="text-[10px]" style={{ color: 'var(--color-text-secondary)' }}>
@@ -267,7 +267,7 @@ export function StatsModal({
               style={{
                 background: 'color-mix(in srgb, var(--color-accent) 8%, var(--color-bg-primary))',
                 border:
-                  '1px solid color-mix(in srgb, var(--color-accent) 22%, var(--color-border))',
+                  'var(--border-width) solid color-mix(in srgb, var(--color-accent) 22%, var(--color-border))',
               }}
             >
               <div className="grid grid-cols-2 gap-1 text-center">
@@ -275,7 +275,7 @@ export function StatsModal({
                   className="flex flex-col items-center"
                   style={{
                     borderRight:
-                      '1px solid color-mix(in srgb, var(--color-accent) 22%, var(--color-border))',
+                      'var(--border-width) solid color-mix(in srgb, var(--color-accent) 22%, var(--color-border))',
                   }}
                 >
                   <span className="text-[10px]" style={{ color: 'var(--color-text-secondary)' }}>
@@ -305,7 +305,7 @@ export function StatsModal({
                 className="pt-1 flex items-center justify-between px-1.5 text-xs"
                 style={{
                   borderTop:
-                    '1px solid color-mix(in srgb, var(--color-accent) 22%, var(--color-border))',
+                    'var(--border-width) solid color-mix(in srgb, var(--color-accent) 22%, var(--color-border))',
                 }}
               >
                 <span className="text-[10.5px]" style={{ color: 'var(--color-text-secondary)' }}>
@@ -388,7 +388,7 @@ export function StatsModal({
             className="p-3 rounded-xl flex flex-col gap-2 transition-all"
             style={{
               background: 'var(--color-bg-secondary)',
-              border: '1px solid var(--color-border)',
+              border: 'var(--border-width) solid var(--color-border)',
             }}
           >
             <div>
@@ -413,14 +413,14 @@ export function StatsModal({
               style={{
                 background: 'color-mix(in srgb, var(--color-accent) 8%, var(--color-bg-primary))',
                 border:
-                  '1px solid color-mix(in srgb, var(--color-accent) 22%, var(--color-border))',
+                  'var(--border-width) solid color-mix(in srgb, var(--color-accent) 22%, var(--color-border))',
               }}
             >
               <div
                 className="flex flex-col items-center"
                 style={{
                   borderRight:
-                    '1px solid color-mix(in srgb, var(--color-accent) 22%, var(--color-border))',
+                    'var(--border-width) solid color-mix(in srgb, var(--color-accent) 22%, var(--color-border))',
                 }}
               >
                 <span className="text-[10px]" style={{ color: 'var(--color-text-secondary)' }}>

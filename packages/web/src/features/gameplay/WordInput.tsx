@@ -76,9 +76,7 @@ export function WordInput({
           </span>
         ))
       ) : (
-        <span className="idle-character" style={{ color: 'var(--color-text-tertiary)' }}>
-          |
-        </span>
+        <span className="word-cursor" data-testid="word-cursor" aria-hidden="true" />
       )}
     </div>
   );

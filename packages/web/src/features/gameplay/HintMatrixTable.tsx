@@ -34,7 +34,8 @@ export function HintMatrixTable({
         style={{
           fontFamily: 'var(--font-sans)',
           fontVariantNumeric: 'tabular-nums',
-          borderCollapse: 'collapse',
+          borderCollapse: 'separate',
+          borderSpacing: 0,
         }}
       >
         <colgroup>
@@ -56,7 +57,7 @@ export function HintMatrixTable({
             <th className="text-left font-semibold pb-1 w-[28px] pl-1 text-[11px]">Kirj.</th>
             <th
               className="text-right font-semibold pb-1 w-[32px] pr-2 text-[11px]"
-              style={{ borderRight: '1px solid var(--color-border)' }}
+              style={{ borderRight: 'var(--border-width) solid var(--color-border)' }}
             >
               Yht.
             </th>
@@ -97,7 +98,7 @@ export function HintMatrixTable({
                 <td
                   className="text-right font-bold pr-2 py-[1px] w-[32px]"
                   style={{
-                    borderRight: '1px solid var(--color-border)',
+                    borderRight: 'var(--border-width) solid var(--color-border)',
                     color: done ? 'var(--color-text-tertiary)' : 'var(--color-text-primary)',
                   }}
                 >

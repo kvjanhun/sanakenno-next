@@ -45,7 +45,7 @@ sanakenno-next/
           modals/            # Statically bundled player modals (native <dialog> ModalShell, ArchiveModal, ArchiveCalendar, ArchiveDayPanel, PuzzleWordsModal, StatsModal, RulesModal, SettingsModal, NextPuzzleCountdown) and native <details> PrivacySection (GDPR Art. 13 & localStorage disclosure)
           player-sync/       # Player auth store with debounced sync queue and keepalive, monotonic sync reconciliation, 6-digit PIN SyncModal, ConnectBanner
           theme/             # 6-palette CSS custom property theme system (usePaletteStore, reactive OS matchMedia useThemePreferenceStore, preference-sync, ThemeSelector, ThemeToggle)
-        styles/              # CSS custom property design tokens (--color-*, --font-*, @custom-variant dark, @source admin)
+        styles/              # CSS custom property design tokens (--color-*, --border-width*, --word-cursor-width, --font-*, @theme --default-border-width, @custom-variant dark, @source admin)
   tests/
     architecture.test.ts     # Mechanical boundary & monolith guardrails
     integration/             # In-memory Kysely SQLite + Hono testClient specs + edge middleware + migration tests

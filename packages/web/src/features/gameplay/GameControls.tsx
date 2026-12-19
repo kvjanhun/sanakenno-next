@@ -78,7 +78,7 @@ function ControlButton({
       style={{
         backgroundColor: 'transparent',
         color: isAccent ? 'var(--color-on-accent)' : 'var(--color-text-primary)',
-        border: `1px solid ${isAccent ? 'var(--color-accent-faded)' : 'var(--color-hex-stroke)'}`,
+        border: `var(--border-width) solid ${isAccent ? 'var(--color-accent-faded)' : 'var(--color-hex-stroke)'}`,
         boxShadow:
           '0 2px 5px -4px var(--color-button-shadow), 0 10px 20px -16px var(--color-button-shadow)',
         outlineColor: 'var(--color-accent)',
@@ -185,7 +185,7 @@ export function GameControls({
               marginTop: '0.5rem',
               zIndex: 20,
               background: 'var(--color-bg-primary)',
-              border: '1px solid var(--color-border)',
+              border: 'var(--border-width) solid var(--color-border)',
               borderRadius: '6px',
               padding: '0.2rem 0.6rem',
               color: 'var(--color-text-secondary)',

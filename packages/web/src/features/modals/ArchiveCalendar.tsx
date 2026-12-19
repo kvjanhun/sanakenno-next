@@ -169,11 +169,11 @@ export function ArchiveCalendar({
                   ? 'color-mix(in srgb, var(--color-accent) 16%, var(--color-bg-secondary))'
                   : 'var(--color-bg-secondary)',
                 boxShadow: isSelected
-                  ? 'inset 0 0 0 1.5px var(--color-accent)'
+                  ? 'inset 0 0 0 var(--border-width-strong) var(--color-accent)'
                   : entry.is_today
-                    ? 'inset 0 0 0 1px color-mix(in srgb, var(--color-accent) 60%, transparent)'
+                    ? 'inset 0 0 0 var(--border-width) color-mix(in srgb, var(--color-accent) 60%, transparent)'
                     : isCurrent
-                      ? 'inset 0 0 0 1px var(--color-border)'
+                      ? 'inset 0 0 0 var(--border-width) var(--color-border)'
                       : undefined,
               }}
             >
