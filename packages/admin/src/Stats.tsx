@@ -91,7 +91,7 @@ export function Stats({ csrfToken }: StatsProps): React.JSX.Element {
       {data && (
         <div className="space-y-4">
           <div
-            className={`${ADMIN_CARD_CLASS} grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5 text-center`}
+            className={`${ADMIN_CARD_CLASS} grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-4 gap-2.5 text-center`}
             style={ADMIN_CARD_STYLE}
           >
             {Object.entries(data.totals).map(([rank, count]) => (

@@ -34,6 +34,7 @@ export const RANK_NAMES = [
   'Nyt mennään!',
   'Onnistuja',
   'Sanavalmis',
+  'Sanataituri',
   'Ällistyttävä',
   'Täysi kenno',
 ] as const;
@@ -43,6 +44,7 @@ export type RankName = (typeof RANK_NAMES)[number];
 export const RANKS: readonly Rank[] = [
   { pct: 100, name: 'Täysi kenno' },
   { pct: 70, name: 'Ällistyttävä' },
+  { pct: 55, name: 'Sanataituri' },
   { pct: 40, name: 'Sanavalmis' },
   { pct: 20, name: 'Onnistuja' },
   { pct: 10, name: 'Nyt mennään!' },

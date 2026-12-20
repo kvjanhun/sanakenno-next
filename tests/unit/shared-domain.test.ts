@@ -55,9 +55,15 @@ describe('@sanakenno/shared — Pure Finnish Domain Logic', () => {
     it('resolves Finnish rank names, thresholds, and progress toward next rank', () => {
       expect(rankForScore(0, 100)).toBe('Etsi sanoja!');
       expect(rankForScore(2, 100)).toBe('Hyvä alku');
+      expect(rankForScore(40, 100)).toBe('Sanavalmis');
+      expect(rankForScore(54, 100)).toBe('Sanavalmis');
+      expect(rankForScore(55, 100)).toBe('Sanataituri');
+      expect(rankForScore(69, 100)).toBe('Sanataituri');
       expect(rankForScore(70, 100)).toBe('Ällistyttävä');
       expect(rankForScore(100, 100)).toBe('Täysi kenno');
       expect(rankForScore(0, 0)).toBe('Etsi sanoja!');
+      expect(rankIndex('Sanavalmis')).toBeLessThan(rankIndex('Sanataituri'));
+      expect(rankIndex('Sanataituri')).toBeLessThan(rankIndex('Ällistyttävä'));
 
       const thresholds = rankThresholds('Hyvä alku', 100);
       expect(thresholds[0]).toEqual({ name: 'Etsi sanoja!', points: 0, isCurrent: false });

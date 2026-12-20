@@ -58,6 +58,20 @@ describe('Public Telemetry Endpoints (Kysely + Hono integration)', () => {
       expect(rows[0]?.score).toBe(25);
     });
 
+    it('records Sanataituri rank achievement for an active puzzle slot', async () => {
+      const res = await harness.client.api.achievement.$post({
+        json: {
+          puzzle_number: 1,
+          rank: 'Sanataituri',
+          score: 55,
+          max_score: 100,
+          words_found: 10,
+          session_id: 'b'.repeat(32),
+        },
+      });
+      expect(res.status).toBe(201);
+    });
+
     it('rejects achievements for inactive or non-existent puzzle slots with 404', async () => {
       const res = await harness.client.api.achievement.$post({
         json: {

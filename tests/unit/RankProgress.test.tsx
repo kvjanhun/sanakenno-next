@@ -72,12 +72,13 @@ describe('RankProgress Component', () => {
     const fill = screen.getByTestId('rank-progress-fill');
     expect(fill).toHaveStyle({ width: '20%' });
 
-    // 5 intermediate rank notches: 2%, 10%, 20%, 40%, 70%
+    // 6 intermediate rank notches: 2%, 10%, 20%, 40%, 55%, 70%
     const expectedNotches = [
       { pct: 2, rank: 'Hyvä alku', filled: true },
       { pct: 10, rank: 'Nyt mennään!', filled: true },
       { pct: 20, rank: 'Onnistuja', filled: false },
       { pct: 40, rank: 'Sanavalmis', filled: false },
+      { pct: 55, rank: 'Sanataituri', filled: false },
       { pct: 70, rank: 'Ällistyttävä', filled: false },
     ];
     for (const { pct, rank: notchRank, filled } of expectedNotches) {

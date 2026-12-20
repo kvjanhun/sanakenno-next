@@ -64,7 +64,7 @@ export const ACHIEVEMENT_DEFINITIONS: readonly AchievementDefinition[] = [
     title: 'Taitava #7',
     description: 'Löydä pangrammeja',
     unit: 'pangrammia',
-    tiers: makeTiers([7, 17, 77, 177, 777]),
+    tiers: makeTiers([7, 17, 47, 117, 377]),
   },
   {
     id: 'long_word',
@@ -72,7 +72,7 @@ export const ACHIEVEMENT_DEFINITIONS: readonly AchievementDefinition[] = [
     title: 'Sanahirviö',
     description: 'Löydä pitkiä sanoja (10 kirjainta tai yli)',
     unit: 'sanaa',
-    tiers: makeTiers([5, 20, 50, 100, 500]),
+    tiers: makeTiers([5, 20, 50, 125, 300]),
   },
   {
     id: 'full_board',
@@ -88,7 +88,7 @@ export const ACHIEVEMENT_DEFINITIONS: readonly AchievementDefinition[] = [
     title: 'Omin siivin',
     description: 'Saavuta Ällistyttävä-taso vihjeittä',
     unit: 'kertaa',
-    tiers: makeTiers([1, 3, 8, 15, 25]),
+    tiers: makeTiers([1, 5, 15, 35, 75]),
   },
 ] as const;
 

@@ -78,7 +78,7 @@ describe('Player Achievement Catalog & Evaluation', () => {
     expect(getWordsTier(6000)?.isCompleted).toBe(true);
   });
 
-  it('evaluates Pangrams Achievement at 7, 17, 77, 177, and 777 cumulative pangrams', () => {
+  it('evaluates Pangrams Achievement at 7, 17, 47, 117, and 377 cumulative pangrams', () => {
     const makePangramStats = (count: number): PlayerStats => ({
       version: 1,
       records: [makeRecord({ pangrams_found: count })],
@@ -92,12 +92,12 @@ describe('Player Achievement Catalog & Evaluation', () => {
     expect(getPangramTier(6)?.unlockedTier).toBe(0);
     expect(getPangramTier(7)?.unlockedTier).toBe(1);
     expect(getPangramTier(17)?.unlockedTier).toBe(2);
-    expect(getPangramTier(77)?.unlockedTier).toBe(3);
-    expect(getPangramTier(177)?.unlockedTier).toBe(4);
-    expect(getPangramTier(777)?.unlockedTier).toBe(5);
+    expect(getPangramTier(47)?.unlockedTier).toBe(3);
+    expect(getPangramTier(117)?.unlockedTier).toBe(4);
+    expect(getPangramTier(377)?.unlockedTier).toBe(5);
   });
 
-  it('evaluates Long Words Achievement at 5, 20, 50, 100, and 500 words length >= 10', () => {
+  it('evaluates Long Words Achievement at 5, 20, 50, 125, and 300 words length >= 10', () => {
     const makeLongWordsStats = (count: number): PlayerStats => ({
       version: 1,
       records: [makeRecord({ long_words_count: count })],
@@ -112,8 +112,8 @@ describe('Player Achievement Catalog & Evaluation', () => {
     expect(getLongWordsTier(5)?.unlockedTier).toBe(1);
     expect(getLongWordsTier(20)?.unlockedTier).toBe(2);
     expect(getLongWordsTier(50)?.unlockedTier).toBe(3);
-    expect(getLongWordsTier(100)?.unlockedTier).toBe(4);
-    expect(getLongWordsTier(500)?.unlockedTier).toBe(5);
+    expect(getLongWordsTier(125)?.unlockedTier).toBe(4);
+    expect(getLongWordsTier(300)?.unlockedTier).toBe(5);
   });
 
   it('evaluates Full Board Achievement at 2, 5, 10, 20, and 50 puzzles', () => {
@@ -142,7 +142,7 @@ describe('Player Achievement Catalog & Evaluation', () => {
     expect(getFullBoardTier(50)?.unlockedTier).toBe(5);
   });
 
-  it('evaluates Unassisted Achievement at 1, 3, 8, 15, and 25 puzzles reaching Ällistyttävä without hints', () => {
+  it('evaluates Unassisted Achievement at 1, 5, 15, 35, and 75 puzzles reaching Ällistyttävä without hints', () => {
     const makeUnassisted = (numPuzzles: number): PlayerStats => ({
       version: 1,
       records: Array.from({ length: numPuzzles }, (_, i) =>
@@ -164,10 +164,10 @@ describe('Player Achievement Catalog & Evaluation', () => {
 
     expect(getUnassistedTier(0)?.unlockedTier).toBe(0);
     expect(getUnassistedTier(1)?.unlockedTier).toBe(1);
-    expect(getUnassistedTier(3)?.unlockedTier).toBe(2);
-    expect(getUnassistedTier(8)?.unlockedTier).toBe(3);
-    expect(getUnassistedTier(15)?.unlockedTier).toBe(4);
-    expect(getUnassistedTier(25)?.unlockedTier).toBe(5);
+    expect(getUnassistedTier(5)?.unlockedTier).toBe(2);
+    expect(getUnassistedTier(15)?.unlockedTier).toBe(3);
+    expect(getUnassistedTier(35)?.unlockedTier).toBe(4);
+    expect(getUnassistedTier(75)?.unlockedTier).toBe(5);
   });
 
   it('handles boundary & zero states: 0% progress toward Pronssi when empty, exact target unlocks tier', () => {

@@ -114,7 +114,9 @@ describe('Admin Analytics & Word Data (Kysely + Hono integration)', () => {
       // In users mode, only highest rank 'Onnistuja' is counted for the user, and out-of-window rows are excluded
       expect(usersData.totals['Onnistuja']).toBe(1);
       expect(usersData.totals['Hyvä alku']).toBe(0);
+      expect(usersData.totals['Sanataituri']).toBe(0);
       expect(usersData.totals['Täysi kenno']).toBe(0);
+      expect(usersData.daily[0]?.counts).toHaveProperty('Sanataituri');
 
       // Query mode=all
       const allRes = await harness.app.request('/api/admin/achievements?days=7&mode=all', {
