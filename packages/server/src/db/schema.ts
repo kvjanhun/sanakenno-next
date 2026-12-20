@@ -145,6 +145,12 @@ export interface SchemaMigrationsTable {
   applied_at: Generated<string>;
 }
 
+export interface WordDecisionsTable {
+  word: string;
+  decision: 'accepted' | 'rejected';
+  decided_at: Generated<string>;
+}
+
 export interface Database {
   puzzles: PuzzlesTable;
   blocked_words: BlockedWordsTable;
@@ -157,6 +163,7 @@ export interface Database {
   config: ConfigTable;
   failed_guesses: FailedGuessesTable;
   word_finds: WordFindsTable;
+  word_decisions: WordDecisionsTable;
   players: PlayersTable;
   player_sessions: PlayerSessionsTable;
   player_transfer_tickets: PlayerTransferTicketsTable;

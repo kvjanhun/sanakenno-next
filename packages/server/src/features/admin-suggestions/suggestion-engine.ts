@@ -6,7 +6,7 @@ import type {
 } from '@sanakenno/shared';
 import type { Kysely } from 'kysely';
 import type { Database } from '../../db/schema.js';
-import { getBlockedWords } from '../puzzle/puzzle.queries.js';
+import { getAcceptedCustomWords, getBlockedWords } from '../puzzle/custom-words.queries.js';
 import { computePuzzle, isPangram, puzzleWords } from '../puzzle/wordlist.js';
 import {
   getAllPuzzlesSummary,
@@ -64,8 +64,13 @@ export function parseVariations(raw: string): AdminCombinationVariation[] {
   }
 }
 
-function shortWordSet(letters: string[], center: string, blocked: string[]): Set<string> {
-  const words = puzzleWords(letters, center, blocked, { minLength: 4, maxLength: 5 });
+function shortWordSet(
+  letters: string[],
+  center: string,
+  blocked: string[],
+  extraWords: string[],
+): Set<string> {
+  const words = puzzleWords(letters, center, blocked, { minLength: 4, maxLength: 5 }, extraWords);
   return new Set(words);
 }
 
@@ -77,9 +82,10 @@ export async function suggestPuzzle(
   const maxWords = options.maxWords ?? DEFAULT_MAX_WORDS;
 
   const curatedQuality = loadCuratedPangramQuality();
-  const [allPuzzles, blockedWords, rows, persistedDeclined] = await Promise.all([
+  const [allPuzzles, blockedWords, extraWords, rows, persistedDeclined] = await Promise.all([
     getAllPuzzlesSummary(db),
     getBlockedWords(db),
+    getAcceptedCustomWords(db),
     getCombinationCandidateRows(db, minWords, maxWords, MAX_PANGRAMS),
     options.includePersistedRejections ? persistedSuggestionRejectionKeys(db) : Promise.resolve([]),
   ]);
@@ -189,20 +195,25 @@ export async function suggestPuzzle(
 
   const previousShortWords =
     previousPuzzle && previousLetters
-      ? shortWordSet(previousLetters, previousPuzzle.center, blockedWords)
+      ? shortWordSet(previousLetters, previousPuzzle.center, blockedWords, extraWords)
       : null;
   const nextShortWords =
     previousSlot !== null && previousSlot === nextSlot
       ? previousShortWords
       : nextPuzzle && nextLetters
-        ? shortWordSet(nextLetters, nextPuzzle.center, blockedWords)
+        ? shortWordSet(nextLetters, nextPuzzle.center, blockedWords, extraWords)
         : null;
 
   let best: AdminSuggestionResponse | null = null;
   let bestBalancePenalty = 0;
 
   for (const candidate of eligible) {
-    const candidateShorts = shortWordSet(candidate.letters, candidate.center, blockedWords);
+    const candidateShorts = shortWordSet(
+      candidate.letters,
+      candidate.center,
+      blockedWords,
+      extraWords,
+    );
 
     const previous = neighborOverlap(
       previousSlot,
@@ -252,8 +263,8 @@ export async function suggestPuzzle(
   }
 
   if (best) {
-    if (blockedWords.length > 0) {
-      const computed = computePuzzle(best.letters, best.center, blockedWords);
+    if (blockedWords.length > 0 || extraWords.length > 0) {
+      const computed = computePuzzle(best.letters, best.center, blockedWords, extraWords);
       const letterSet = new Set(best.letters);
       best.word_count = computed.hint_data.word_count;
       best.pangram_count = computed.hint_data.pangram_count;
@@ -261,9 +272,15 @@ export async function suggestPuzzle(
       best.reasons = candidateReasons(best, preferredBand, preferredPangrams, bestBalancePenalty);
       best.pangrams = computed.words.filter((w) => isPangram(w, letterSet));
     } else {
-      best.pangrams = puzzleWords(best.letters, best.center, blockedWords, {
-        pangramOnly: true,
-      });
+      best.pangrams = puzzleWords(
+        best.letters,
+        best.center,
+        blockedWords,
+        {
+          pangramOnly: true,
+        },
+        extraWords,
+      );
     }
   }
 

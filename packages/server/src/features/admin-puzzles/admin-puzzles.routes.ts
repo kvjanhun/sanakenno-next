@@ -21,10 +21,10 @@ import {
   type AdminVariables,
 } from '../admin-auth/admin-auth.middleware.js';
 import { insertAdminLog } from '../admin-auth/admin-auth.queries.js';
+import { getWordlistsConfig } from '../puzzle/custom-words.queries.js';
 import {
   computePuzzleSlotForDate,
   getActiveSlots,
-  getBlockedWords,
   getEpochDate,
   nextFreeSlot,
   totalPuzzles,
@@ -302,8 +302,8 @@ export function createAdminPuzzleRoutes(db: Kysely<Database>) {
       }
 
       if (requestedDisplay !== null || requestedSlot !== null) {
-        const [blocked, activeSlots, preloadedPuzzle] = await Promise.all([
-          getBlockedWords(db),
+        const [wordlists, activeSlots, preloadedPuzzle] = await Promise.all([
+          getWordlistsConfig(db),
           getActiveSlots(db),
           requestedSlot !== null ? getPuzzleBySlot(db, requestedSlot) : Promise.resolve(undefined),
         ]);
@@ -324,7 +324,11 @@ export function createAdminPuzzleRoutes(db: Kysely<Database>) {
           return c.json({ error: 'Pelin kirjaimet ovat virheelliset' }, 500);
         }
 
-        const variations = computeVariations(letters, blocked).map((v) => ({
+        const variations = computeVariations(
+          letters,
+          wordlists.blockedWords,
+          wordlists.extraWords,
+        ).map((v) => ({
           ...v,
           is_active: v.center === puzzle.center,
         }));
@@ -354,8 +358,8 @@ export function createAdminPuzzleRoutes(db: Kysely<Database>) {
         if (!letters) {
           return c.json({ error: 'Seitsemän kirjainta vaaditaan' }, 400);
         }
-        const blocked = await getBlockedWords(db);
-        const variations = computeVariations(letters, blocked);
+        const { blockedWords, extraWords } = await getWordlistsConfig(db);
+        const variations = computeVariations(letters, blockedWords, extraWords);
         return c.json({ variations }, 200);
       }
 
@@ -377,9 +381,9 @@ export function createAdminPuzzleRoutes(db: Kysely<Database>) {
           return c.json({ error: 'Virheelliset kirjaimet tai keskuskirjain' }, 400);
         }
 
-        const blocked = await getBlockedWords(db);
-        const preview = computePuzzle(letters, center, blocked);
-        const variations = computeVariations(letters, blocked).map((v) => ({
+        const { blockedWords, extraWords } = await getWordlistsConfig(db);
+        const preview = computePuzzle(letters, center, blockedWords, extraWords);
+        const variations = computeVariations(letters, blockedWords, extraWords).map((v) => ({
           ...v,
           is_active: v.center === center,
         }));

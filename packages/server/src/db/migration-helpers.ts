@@ -1,5 +1,6 @@
 import { getHelsinkiDateString, type StatsRecord } from '@sanakenno/shared';
 import { sql, type Kysely } from 'kysely';
+import { getAcceptedCustomWords } from '../features/puzzle/custom-words.queries.js';
 import {
   computePuzzle,
   getWordlist,
@@ -188,9 +189,12 @@ export async function backfillMissingActivePuzzlesAsync(db: Kysely<Database>): P
   }
   if (getWordlist().size === 0) return;
 
-  const blockedRows = (await hasTableAsync(db, 'blocked_words'))
-    ? await db.selectFrom('blocked_words').select('word').orderBy('word', 'asc').execute()
-    : [];
+  const [blockedRows, extraWords] = await Promise.all([
+    (await hasTableAsync(db, 'blocked_words'))
+      ? db.selectFrom('blocked_words').select('word').orderBy('word', 'asc').execute()
+      : Promise.resolve([]),
+    getAcceptedCustomWords(db),
+  ]);
   const blockedWords = blockedRows.map((r) => r.word);
 
   const CHUNK_SIZE = 5;
@@ -199,7 +203,7 @@ export async function backfillMissingActivePuzzlesAsync(db: Kysely<Database>): P
     await Promise.all(
       chunk.map(async (row) => {
         const slot = Number(row.slot);
-        const computed = computePuzzle(row.letters, row.center, blockedWords);
+        const computed = computePuzzle(row.letters, row.center, blockedWords, extraWords);
         const computedJson = JSON.stringify(computed);
         await runSingleWriteWithRetry(() =>
           db
@@ -356,9 +360,12 @@ export async function recomputeActivePuzzlesAffectedByWordsAsync(
   const affectedRows = Array.from(affectedMap.values());
   if (affectedRows.length === 0) return 0;
 
-  const blockedRows = (await hasTableAsync(db, 'blocked_words'))
-    ? await db.selectFrom('blocked_words').select('word').orderBy('word', 'asc').execute()
-    : [];
+  const [blockedRows, extraWords] = await Promise.all([
+    (await hasTableAsync(db, 'blocked_words'))
+      ? db.selectFrom('blocked_words').select('word').orderBy('word', 'asc').execute()
+      : Promise.resolve([]),
+    getAcceptedCustomWords(db),
+  ]);
   const blockedWords = blockedRows.map((r) => r.word);
 
   const CHUNK_SIZE = 5;
@@ -366,7 +373,7 @@ export async function recomputeActivePuzzlesAffectedByWordsAsync(
     const chunk = affectedRows.slice(i, i + CHUNK_SIZE);
     await Promise.all(
       chunk.map(async (row) => {
-        const computed = computePuzzle(row.letters, row.center, blockedWords);
+        const computed = computePuzzle(row.letters, row.center, blockedWords, extraWords);
         const computedJson = JSON.stringify(computed);
         await runSingleWriteWithRetry(() =>
           db

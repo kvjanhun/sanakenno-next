@@ -147,6 +147,12 @@ export const BASELINE_STATEMENTS: readonly string[] = [
     UNIQUE(player_id, puzzle_number)
 )`,
   `CREATE INDEX IF NOT EXISTS idx_player_puzzle_states_player ON player_puzzle_states(player_id)`,
+  `CREATE TABLE IF NOT EXISTS word_decisions (
+    word       TEXT PRIMARY KEY,
+    decision   TEXT NOT NULL CHECK (decision IN ('accepted', 'rejected')),
+    decided_at TEXT NOT NULL DEFAULT (datetime('now'))
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_word_decisions_decision ON word_decisions(decision)`,
 ];
 
 export const CURATED_BLOCKED_WORDS: readonly string[] = [

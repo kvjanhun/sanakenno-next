@@ -8,8 +8,9 @@ import {
   type HintData,
   type HintPangramDetail,
 } from '@sanakenno/shared';
+import { parseComputedPuzzleData } from './wordlist-helpers.js';
 
-export { isPangram, scoreWord, type HintData, type HintPangramDetail };
+export { isPangram, scoreWord, parseComputedPuzzleData, type HintData, type HintPangramDetail };
 
 const FINNISH_ALPHABET_ORDER = 'abcdefghijklmnopqrstuvwxyzåäö';
 
@@ -95,7 +96,7 @@ export function normalizeWord(raw: string): string {
   return raw.trim().toLowerCase().replaceAll('-', '');
 }
 
-function isFinnishAlphabetOnly(word: string): boolean {
+export function isFinnishAlphabetOnly(word: string): boolean {
   if (word.length === 0) return false;
   for (const ch of word) {
     if (!FINNISH_LETTERS.has(ch)) {
@@ -269,12 +270,14 @@ export function hashWord(word: string): string {
 
 /**
  * Return valid sorted Finnish puzzle words for a letter set and center letter.
+ * Accepts optional DB-sourced `extraWords` without mutating process-global `_allWords`.
  */
 export function puzzleWords(
   letters: string | string[],
   center: string,
   blockedWords: string[] = [],
   options: PuzzleWordFilterOptions = {},
+  extraWords: string[] = [],
 ): string[] {
   ensureWordlist();
   const letterList = parseLettersList(letters);
@@ -285,6 +288,38 @@ export function puzzleWords(
 
   const blockedSet =
     blockedWords.length > 0 ? new Set(blockedWords.map((w) => normalizeWord(w))) : null;
+
+  const appendExtraMatches = (matching: string[]): string[] => {
+    if (extraWords.length === 0) return matching;
+    const allLetterSet = new Set(letterList);
+    const seen = new Set(matching);
+    let added = false;
+
+    for (const raw of extraWords) {
+      const word = normalizeWord(raw);
+      if (word.length < minLength || word.length > maxLength) continue;
+      if (seen.has(word)) continue;
+      if (blockedSet !== null && blockedSet.has(word)) continue;
+      if (!word.includes(centerChar)) continue;
+      if (!isFinnishAlphabetOnly(word)) continue;
+
+      let allValid = true;
+      for (const ch of word) {
+        if (!allLetterSet.has(ch)) {
+          allValid = false;
+          break;
+        }
+      }
+      if (!allValid) continue;
+      if (options.pangramOnly && !isPangram(word, allLetterSet)) continue;
+
+      seen.add(word);
+      matching.push(word);
+      added = true;
+    }
+
+    return added ? matching.sort() : matching;
+  };
 
   if (minLength >= MIN_WORD_LENGTH && centerChar.length === 1) {
     const centerBit = LETTER_BIT_BY_CHAR.get(centerChar) ?? 0;
@@ -326,7 +361,7 @@ export function puzzleWords(
       matching.push(word);
     }
 
-    return matching;
+    return appendExtraMatches(matching);
   }
 
   const allLetterSet = new Set(letterList);
@@ -349,7 +384,7 @@ export function puzzleWords(
     matching.push(word);
   }
 
-  return matching.sort();
+  return appendExtraMatches(matching.sort());
 }
 
 /**
@@ -359,10 +394,11 @@ export function computePuzzle(
   letters: string | string[],
   center: string,
   blockedWords: string[] = [],
+  extraWords: string[] = [],
 ): PuzzleData {
   const letterList = parseLettersList(letters);
   const allLetterSet = new Set(letterList);
-  const words = puzzleWords(letterList, center, blockedWords);
+  const words = puzzleWords(letterList, center, blockedWords, {}, extraWords);
 
   let maxScore = 0;
   let pangramCount = 0;
@@ -429,10 +465,11 @@ export function computePuzzle(
 export function computeVariations(
   letters: string | string[],
   blockedWords: string[] = [],
+  extraWords: string[] = [],
 ): VariationData[] {
   const letterList = parseLettersList(letters);
   return letterList.map((center) => {
-    const result = computePuzzle(letterList, center, blockedWords);
+    const result = computePuzzle(letterList, center, blockedWords, extraWords);
     return {
       center,
       word_count: result.hint_data.word_count,
@@ -440,44 +477,4 @@ export function computeVariations(
       pangram_count: result.hint_data.pangram_count,
     };
   });
-}
-
-/**
- * Parse and validate a precomputed `PuzzleData` JSON string stored in `puzzles.computed_data`.
- * Returns null if absent, malformed, or missing required fields.
- */
-export function parseComputedPuzzleData(raw: string | null | undefined): PuzzleData | null {
-  if (!raw) return null;
-  try {
-    const parsed = JSON.parse(raw) as unknown;
-    if (!parsed || typeof parsed !== 'object') return null;
-    const obj = parsed as Record<string, unknown>;
-    if (
-      !Array.isArray(obj.words) ||
-      !Array.isArray(obj.word_hashes) ||
-      typeof obj.max_score !== 'number' ||
-      !Number.isFinite(obj.max_score) ||
-      !obj.hint_data ||
-      typeof obj.hint_data !== 'object'
-    ) {
-      return null;
-    }
-    const hintData = obj.hint_data as Record<string, unknown>;
-    if (
-      typeof hintData.word_count !== 'number' ||
-      typeof hintData.pangram_count !== 'number' ||
-      !obj.words.every((w) => typeof w === 'string') ||
-      !obj.word_hashes.every((h) => typeof h === 'string')
-    ) {
-      return null;
-    }
-    return {
-      words: obj.words as string[],
-      word_hashes: obj.word_hashes as string[],
-      max_score: obj.max_score,
-      hint_data: obj.hint_data as HintData,
-    };
-  } catch {
-    return null;
-  }
 }

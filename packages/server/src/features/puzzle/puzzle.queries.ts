@@ -2,6 +2,7 @@ import type { ArchiveEntry } from '@sanakenno/shared';
 import type { Kysely } from 'kysely';
 import { runSingleWriteWithRetry } from '../../db/connection.js';
 import type { Database } from '../../db/schema.js';
+import { getBlockedWords, getWordlistsConfig } from './custom-words.queries.js';
 import {
   addDaysToIsoDate,
   computeDaysRemainingInCycle,
@@ -23,6 +24,7 @@ import {
 export {
   computeDaysRemainingInCycle,
   computePuzzleSlotForDate,
+  getBlockedWords,
   type SlotScheduleInfo,
   type SlotScheduleRelation,
 };
@@ -119,15 +121,6 @@ export async function getSlotByDisplayNumber(
     return null;
   }
   return activeSlots[displayNumber - 1] ?? null;
-}
-
-/**
- * Return all blocked words from the database.
- */
-export async function getBlockedWords(db: Kysely<Database>): Promise<string[]> {
-  const rows = await db.selectFrom('blocked_words').select('word').orderBy('word', 'asc').execute();
-
-  return rows.map((r) => r.word);
 }
 
 /**
@@ -259,8 +252,8 @@ async function resolveOrBackfillPuzzleData(
     return precomputed;
   }
 
-  const blockedWords = await getBlockedWords(db);
-  const computed = computePuzzle(row.letters, row.center, blockedWords);
+  const { blockedWords, extraWords } = await getWordlistsConfig(db);
+  const computed = computePuzzle(row.letters, row.center, blockedWords, extraWords);
   const computedJson = JSON.stringify(computed);
 
   await runSingleWriteWithRetry(() =>
@@ -422,7 +415,7 @@ export async function getArchiveMetadata(
     pangram_count: number;
     computed_data: string;
   }> = [];
-  let blockedWords: string[] | null = null;
+  let wordlists: { blockedWords: string[]; extraWords: string[] } | null = null;
 
   for (let daysAgo = 0; daysAgo < days; daysAgo++) {
     const dateStr = addDaysToIsoDate(todayHelsinki, -daysAgo);
@@ -437,10 +430,15 @@ export async function getArchiveMetadata(
     let maxScore = toNonNegativeIntOrNull(row.max_score);
     let wordCount = toNonNegativeIntOrNull(row.word_count);
     if (maxScore === null || wordCount === null) {
-      if (blockedWords === null) {
-        blockedWords = await getBlockedWords(db);
+      if (wordlists === null) {
+        wordlists = await getWordlistsConfig(db);
       }
-      const computed = computePuzzle(row.letters, row.center, blockedWords);
+      const computed = computePuzzle(
+        row.letters,
+        row.center,
+        wordlists.blockedWords,
+        wordlists.extraWords,
+      );
       maxScore = computed.max_score;
       wordCount = computed.hint_data.word_count;
       missingToUpdate.push({

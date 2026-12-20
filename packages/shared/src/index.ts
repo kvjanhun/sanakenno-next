@@ -38,6 +38,24 @@ export {
   type AdminHardestWordItem,
   type AdminHardestWordsResponse,
 } from './schemas/admin.js';
+export {
+  WordDecisionSchema,
+  AdminWordReviewNextQuerySchema,
+  AdminWordReviewCandidateSchema,
+  AdminWordReviewNextResponseSchema,
+  AdminWordReviewDecisionPayloadSchema,
+  AdminWordReviewDecisionResponseSchema,
+  AdminWordReviewListQuerySchema,
+  AdminWordReviewDecisionItemSchema,
+  AdminWordReviewListResponseSchema,
+  type WordDecision,
+  type AdminWordReviewCandidate,
+  type AdminWordReviewNextResponse,
+  type AdminWordReviewDecisionPayload,
+  type AdminWordReviewDecisionResponse,
+  type AdminWordReviewDecisionItem,
+  type AdminWordReviewListResponse,
+} from './schemas/admin-word-review.js';
 export { HealthResponseSchema, type HealthResponse } from './schemas/health.js';
 export {
   PuzzleResponseSchema,

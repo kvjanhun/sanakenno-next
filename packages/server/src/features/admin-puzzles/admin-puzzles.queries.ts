@@ -1,11 +1,8 @@
 import type { Kysely } from 'kysely';
 import { runSingleWriteWithRetry } from '../../db/connection.js';
 import type { Database } from '../../db/schema.js';
-import {
-  computePuzzleSlotForDate,
-  getBlockedWords,
-  getEpochDate,
-} from '../puzzle/puzzle.queries.js';
+import { getWordlistsConfig } from '../puzzle/custom-words.queries.js';
+import { computePuzzleSlotForDate, getEpochDate } from '../puzzle/puzzle.queries.js';
 import { computePuzzle, MIN_WORD_LENGTH, normalizeWord } from '../puzzle/wordlist.js';
 import { syncCombinationRotationFlag } from './combination-rotation.queries.js';
 
@@ -99,11 +96,11 @@ export async function insertOrUpdatePuzzle(
   letters: string,
   center: string,
 ) {
-  const [previous, blockedWords] = await Promise.all([
+  const [previous, wordlists] = await Promise.all([
     getPuzzleBySlot(db, slot),
-    getBlockedWords(db),
+    getWordlistsConfig(db),
   ]);
-  const computed = computePuzzle(letters, center, blockedWords);
+  const computed = computePuzzle(letters, center, wordlists.blockedWords, wordlists.extraWords);
   const computedJson = JSON.stringify(computed);
 
   await db
@@ -223,8 +220,8 @@ export async function updatePuzzleCenter(db: Kysely<Database>, slot: number, cen
   if (!puzzle) {
     throw new Error('Peliä ei löydy');
   }
-  const blockedWords = await getBlockedWords(db);
-  const computed = computePuzzle(puzzle.letters, center, blockedWords);
+  const { blockedWords, extraWords } = await getWordlistsConfig(db);
+  const computed = computePuzzle(puzzle.letters, center, blockedWords, extraWords);
 
   await db
     .updateTable('puzzles')
@@ -293,11 +290,11 @@ export async function recomputeAffectedPuzzlesForWord(
 
   if (affected.length === 0) return 0;
 
-  const blockedWords = await getBlockedWords(db);
+  const { blockedWords, extraWords } = await getWordlistsConfig(db);
   let updated = 0;
 
   for (const p of affected) {
-    const computed = computePuzzle(p.letters, p.center, blockedWords);
+    const computed = computePuzzle(p.letters, p.center, blockedWords, extraWords);
     const computedJson = JSON.stringify(computed);
     await db
       .updateTable('puzzles')
@@ -336,7 +333,7 @@ export async function buildAdminSchedule(
     getActivePuzzleScheduleMeta(db),
     getEpochDate(db),
   ]);
-  let blockedWords: string[] | null = null;
+  let wordlists: { blockedWords: string[]; extraWords: string[] } | null = null;
 
   const activeSlots = activePuzzles.map((p) => Number(p.slot));
   const puzzleBySlot = new Map(activePuzzles.map((p) => [Number(p.slot), p]));
@@ -386,10 +383,15 @@ export async function buildAdminSchedule(
               pangramCount: scalarPangramCount,
             };
           } else {
-            if (blockedWords === null) {
-              blockedWords = await getBlockedWords(db);
+            if (wordlists === null) {
+              wordlists = await getWordlistsConfig(db);
             }
-            const computed = computePuzzle(parsedLetters, puzzle.center, blockedWords);
+            const computed = computePuzzle(
+              parsedLetters,
+              puzzle.center,
+              wordlists.blockedWords,
+              wordlists.extraWords,
+            );
             stats = {
               letters: parsedLetters,
               center: puzzle.center,

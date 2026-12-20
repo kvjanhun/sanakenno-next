@@ -285,4 +285,55 @@ describe('wordlist engine (unit)', () => {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
   });
+
+  it('merges extraWords cleanly in puzzleWords, computePuzzle, and computeVariations without mutating global wordlist', () => {
+    setWordlist(['kana', 'aika', 'lasi', 'sana', 'kansa', 'kansallinen']);
+    const beforeSize = getWordlist().size;
+
+    const extras = [
+      'alasi', // valid non-pangram
+      'KANA', // duplicate of Kotus word (must deduplicate)
+      'ala', // too short (<4)
+      'kalvo', // invalid letter 'v'/'o'
+      'kone', // missing center 'a' and invalid 'o'
+      'kalske', // blocked below!
+      'saneleikais', // valid pangram? has a,e,i,k,l,n,s
+      'abc1', // non-Finnish
+    ];
+
+    const matched = puzzleWords(letters, center, ['kalske'], {}, extras);
+    expect(matched).toEqual([
+      'aika',
+      'alasi',
+      'kana',
+      'kansa',
+      'kansallinen',
+      'lasi',
+      'sana',
+      'saneleikais',
+    ]);
+    expect(getWordlist().size).toBe(beforeSize);
+    expect(getWordlist().has('alasi')).toBe(false);
+
+    // Respects pangramOnly and length bounds
+    expect(puzzleWords(letters, center, ['kalske'], { pangramOnly: true }, extras)).toEqual([
+      'kansallinen',
+      'saneleikais',
+    ]);
+    expect(
+      puzzleWords(letters, center, ['kalske'], { minLength: 5, maxLength: 5 }, extras),
+    ).toEqual(['alasi', 'kansa']);
+
+    // computePuzzle and computeVariations include extraWords in max_score and counts
+    const basePuzzle = computePuzzle(letters, center, ['kalske']);
+    const withExtras = computePuzzle(letters, center, ['kalske'], extras);
+    expect(withExtras.words).toContain('alasi');
+    expect(withExtras.hint_data.word_count).toBe(basePuzzle.hint_data.word_count + 2);
+    expect(withExtras.hint_data.pangram_count).toBe(basePuzzle.hint_data.pangram_count + 1);
+    expect(withExtras.max_score).toBe(basePuzzle.max_score + 5 + (11 + 7));
+
+    const variations = computeVariations(letters, ['kalske'], extras);
+    const varE = variations.find((v) => v.center === 'e');
+    expect(varE?.word_count).toBe(2); // kansallinen + saneleikais
+  });
 });

@@ -16,13 +16,14 @@ import {
 } from './AdminPrimitives.js';
 import { HardestWords } from './HardestWords.js';
 import { WordFinds } from './WordFinds.js';
+import { WordReview } from './WordReview.js';
 
 interface WordDataProps {
   csrfToken: string | null;
 }
 
 export function WordData({ csrfToken }: WordDataProps): React.JSX.Element {
-  const [tab, setTab] = useState<'failed' | 'words' | 'hardest'>('failed');
+  const [tab, setTab] = useState<'failed' | 'words' | 'hardest' | 'review'>('failed');
   const [days, setDays] = useState(7);
 
   const {
@@ -59,6 +60,7 @@ export function WordData({ csrfToken }: WordDataProps): React.JSX.Element {
               { value: 'failed', label: 'Virhearvaukset' },
               { value: 'words', label: 'Löydetyt sanat' },
               { value: 'hardest', label: 'Vaikeimmat sanat' },
+              { value: 'review', label: 'Sanatarkistus' },
             ]}
           />
         }
@@ -68,6 +70,8 @@ export function WordData({ csrfToken }: WordDataProps): React.JSX.Element {
         <WordFinds csrfToken={csrfToken} />
       ) : tab === 'hardest' ? (
         <HardestWords csrfToken={csrfToken} />
+      ) : tab === 'review' ? (
+        <WordReview csrfToken={csrfToken} />
       ) : (
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">

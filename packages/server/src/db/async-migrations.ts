@@ -232,6 +232,24 @@ export const ASYNC_MIGRATIONS: readonly AsyncMigration[] = [
       ]);
     },
   },
+  {
+    version: '0013-add-word-decisions-table',
+    description:
+      'Create word_decisions table for admin-reviewed custom accepted and rejected words',
+    async up(db) {
+      await sql`
+        CREATE TABLE IF NOT EXISTS word_decisions (
+          word       TEXT PRIMARY KEY,
+          decision   TEXT NOT NULL CHECK (decision IN ('accepted', 'rejected')),
+          decided_at TEXT NOT NULL DEFAULT (datetime('now'))
+        )
+      `.execute(db);
+      await sql`
+        CREATE INDEX IF NOT EXISTS idx_word_decisions_decision
+          ON word_decisions(decision)
+      `.execute(db);
+    },
+  },
 ];
 
 /**

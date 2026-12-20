@@ -15,5 +15,6 @@ export { VariationsGrid } from './VariationsGrid.js';
 export { WordData } from './WordData.js';
 export { WordFinds } from './WordFinds.js';
 export { WordList } from './WordList.js';
+export { WordReview } from './WordReview.js';
 export { useAdminStore } from './useAdminStore.js';
 export * from './api/admin-client.js';

@@ -343,3 +343,57 @@ export async function adminGetHardestWords(
     'Vaikeimpien sanojen haku epäonnistui',
   );
 }
+
+export async function adminGetNextWordReview(
+  csrfToken: string,
+  params: { sort?: 'count' | 'days'; skip?: string[] } = {},
+) {
+  const query: { sort?: 'count' | 'days'; skip?: string } = {};
+  if (params.sort) query.sort = params.sort;
+  if (params.skip?.length) query.skip = params.skip.join(',');
+
+  return unwrapRpcJson(
+    await adminApiClient.api.admin['word-review'].next.$get(
+      { query },
+      { headers: csrfHeaders(csrfToken) },
+    ),
+    'Sanatarkistuksen haku epäonnistui',
+  );
+}
+
+export async function adminSubmitWordDecision(
+  csrfToken: string,
+  word: string,
+  decision: 'accepted' | 'rejected',
+) {
+  return unwrapJson<{ word: string; decision: 'accepted' | 'rejected'; affected_puzzles: number }>(
+    await adminApiClient.api.admin['word-review'].$post(
+      { json: { word, decision } },
+      { headers: csrfHeaders(csrfToken) },
+    ),
+    'Päätöksen tallennus epäonnistui',
+  );
+}
+
+export async function adminGetWordDecisions(csrfToken: string, decision?: 'accepted' | 'rejected') {
+  const query: { decision?: 'accepted' | 'rejected' } = {};
+  if (decision) query.decision = decision;
+
+  return unwrapRpcJson(
+    await adminApiClient.api.admin['word-review'].decisions.$get(
+      { query },
+      { headers: csrfHeaders(csrfToken) },
+    ),
+    'Päätösten haku epäonnistui',
+  );
+}
+
+export async function adminDeleteWordDecision(csrfToken: string, word: string) {
+  return unwrapJson<{ status: 'deleted'; word: string; affected_puzzles: number }>(
+    await adminApiClient.api.admin['word-review'].decisions[':word'].$delete(
+      { param: { word } },
+      { headers: csrfHeaders(csrfToken) },
+    ),
+    'Päätöksen kumoaminen epäonnistui',
+  );
+}
