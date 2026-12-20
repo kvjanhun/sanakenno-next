@@ -11,7 +11,11 @@ import {
 import { postAchievement, postWordFind } from '../../api/client.js';
 import { useAuthStore } from '../player-sync/useAuthStore.js';
 import { formatAnnouncementCount } from './announcements.js';
-import { isPuzzleRevealed, recordLocalStatsUpdate } from './storage.js';
+import {
+  getOrCreateTelemetrySessionId,
+  isPuzzleRevealed,
+  recordLocalStatsUpdate,
+} from './storage.js';
 import { useUiStore } from './useUiStore.js';
 
 export interface AcceptedWordContext {
@@ -55,12 +59,16 @@ export function buildSyncPayload(params: {
   totalPausedMs: number;
   scoreBeforeHints: number | null;
   bestNoHintScore: number;
+  elapsedMs?: number;
 }): { payload: SyncProgressPayload; dateStr: string; isDaily: boolean } {
   const todayHelsinki = getHelsinkiDateString();
   const dateStr = params.viewingPuzzleDate ?? params.puzzle.date ?? todayHelsinki;
   const isDaily =
     params.viewingPuzzleDate === null &&
     (params.puzzle.date ? params.puzzle.date === todayHelsinki : true);
+  const elapsedMs =
+    params.elapsedMs ??
+    (params.startedAt > 0 ? Math.max(0, Date.now() - params.startedAt - params.totalPausedMs) : 0);
 
   return {
     dateStr,
@@ -78,6 +86,7 @@ export function buildSyncPayload(params: {
       best_no_hint_score: params.bestNoHintScore,
       is_daily: isDaily,
       played_at_date: todayHelsinki,
+      elapsed_ms: elapsedMs,
     },
   };
 }
@@ -123,7 +132,7 @@ export function handleHintUnlockedEffects(ctx: HintUnlockedContext): void {
       foundWords,
       validLetters,
       hintsUsed: visibleHintsUnlocked.length,
-      elapsedMs: Math.max(0, Date.now() - startedAt - totalPausedMs),
+      elapsedMs: startedAt > 0 ? Math.max(0, Date.now() - startedAt - totalPausedMs) : 0,
       bestNoHintScore,
       isDaily,
     });
@@ -172,6 +181,7 @@ export function handleAcceptedWordEffects(ctx: AcceptedWordContext): void {
         max_score: puzzle.max_score,
         words_found: newFoundWords.size,
         elapsed_ms: Math.max(0, Date.now() - startedAt - totalPausedMs),
+        session_id: getOrCreateTelemetrySessionId(),
       });
     }
 
@@ -267,7 +277,7 @@ export function handleAcceptedWordEffects(ctx: AcceptedWordContext): void {
     foundWords: newFoundWords,
     validLetters,
     hintsUsed: visibleHintsUnlocked.length,
-    elapsedMs: Math.max(0, Date.now() - startedAt - totalPausedMs),
+    elapsedMs: startedAt > 0 ? Math.max(0, Date.now() - startedAt - totalPausedMs) : 0,
     bestNoHintScore,
     isDaily,
   });

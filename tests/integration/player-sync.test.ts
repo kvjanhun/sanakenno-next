@@ -342,6 +342,44 @@ describe('Player Auth & Cross-Device Sync (Kysely + Hono integration)', () => {
   });
 
   describe('Cross-device monotonic sync endpoints', () => {
+    it('extends player_sessions.expires_at when <45d remain and leaves >=45d untouched on GET /api/player/me', async () => {
+      const player = await createPlayer();
+      const headers = { Authorization: `Bearer ${player.token}` };
+
+      // Newly minted 90d session should remain untouched
+      const initialRow = await harness.db
+        .selectFrom('player_sessions')
+        .select('expires_at')
+        .where('id', '=', player.token)
+        .executeTakeFirstOrThrow();
+      const untouchedRes = await harness.client.api.player.me.$get({}, { headers });
+      expect(untouchedRes.status).toBe(200);
+      const afterUntouched = await harness.db
+        .selectFrom('player_sessions')
+        .select('expires_at')
+        .where('id', '=', player.token)
+        .executeTakeFirstOrThrow();
+      expect(afterUntouched.expires_at).toBe(initialRow.expires_at);
+
+      // Push expiry down to +10d (<45d threshold) -> GET /me should renew to ~90d
+      const tenDaysLater = new Date(Date.now() + 10 * 86_400_000).toISOString();
+      await harness.db
+        .updateTable('player_sessions')
+        .set({ expires_at: tenDaysLater })
+        .where('id', '=', player.token)
+        .execute();
+
+      const renewRes = await harness.client.api.player.me.$get({}, { headers });
+      expect(renewRes.status).toBe(200);
+      const renewedRow = await harness.db
+        .selectFrom('player_sessions')
+        .select('expires_at')
+        .where('id', '=', player.token)
+        .executeTakeFirstOrThrow();
+      const renewedRemainingDays = (Date.parse(renewedRow.expires_at) - Date.now()) / 86_400_000;
+      expect(renewedRemainingDays).toBeGreaterThan(88);
+    });
+
     it('merges puzzle state union and derived stats monotonically via POST /api/player/sync/progress', async () => {
       const player = await createPlayer();
       const headers = { Authorization: `Bearer ${player.token}` };

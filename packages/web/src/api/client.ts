@@ -16,6 +16,7 @@ import {
   type TransferUseResponse,
   type WordFindPayload,
 } from '@sanakenno/shared';
+import { loadStoredToken } from '../features/gameplay/storage.js';
 
 /**
  * Single typed Hono RPC client for @sanakenno/web.
@@ -28,18 +29,8 @@ function authHeaders(token: string): Record<string, string> {
 }
 
 function optionalAuthHeaders(): Record<string, string> {
-  if (typeof window === 'undefined') return {};
-  try {
-    const raw = window.localStorage.getItem(AUTH_TOKEN_STORAGE_KEY);
-    if (!raw) return {};
-    const token = JSON.parse(raw);
-    if (typeof token === 'string' && token.length > 0) {
-      return { Authorization: `Bearer ${token}` };
-    }
-  } catch {
-    // Ignore storage parse issues
-  }
-  return {};
+  const token = loadStoredToken(AUTH_TOKEN_STORAGE_KEY);
+  return token ? { Authorization: `Bearer ${token}` } : {};
 }
 
 export async function readErrorMessage(res: Response, fallback: string): Promise<string> {
@@ -51,8 +42,16 @@ export async function readErrorMessage(res: Response, fallback: string): Promise
   }
 }
 
+async function createApiError(
+  res: Response,
+  fallback: string,
+): Promise<Error & { status: number }> {
+  const message = await readErrorMessage(res, fallback);
+  return Object.assign(new Error(message), { status: res.status });
+}
+
 async function unwrapJson<T>(res: Response, fallback: string): Promise<T> {
-  if (!res.ok) throw new Error(await readErrorMessage(res, fallback));
+  if (!res.ok) throw await createApiError(res, fallback);
   return (await res.json()) as T;
 }
 
@@ -62,7 +61,7 @@ async function unwrapOptionalJson<T>(res: Response): Promise<T | null> {
 }
 
 async function assertOk(res: Response, fallback: string): Promise<void> {
-  if (!res.ok) throw new Error(await readErrorMessage(res, fallback));
+  if (!res.ok) throw await createApiError(res, fallback);
 }
 
 export async function fetchPlayerMe(token: string): Promise<PlayerMeResponse | null> {

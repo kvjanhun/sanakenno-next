@@ -1,173 +1,24 @@
-import type { StatsRecord } from '@sanakenno/shared';
 import { sql, type Kysely } from 'kysely';
-import { computePuzzle, getWordlist, loadWordlist } from '../features/puzzle/wordlist.js';
-import { BASELINE_STATEMENTS, CURATED_BLOCKED_WORDS } from './baseline-sql.js';
-import { runImmediateTransactionWithRetry, runSingleWriteWithRetry } from './retry.js';
+import { BASELINE_STATEMENTS } from './baseline-sql.js';
+import {
+  backfillMissingActivePuzzlesAsync,
+  consolidateLegacyPlayerStatsAsync,
+  ensureColumnAsync,
+  hasTableAsync,
+  repairIsDailyFromStartedAtAsync,
+  seedCuratedBlockedWordsAsync,
+  syncCombinationsInRotationAsync,
+} from './migration-helpers.js';
+import { runImmediateTransactionWithRetry } from './retry.js';
 import type { Database } from './schema.js';
 
-interface LegacyPlayerStatRow {
-  player_id: number;
-  puzzle_number: number;
-  date: string;
-  best_rank: string;
-  best_score: number;
-  max_score: number;
-  words_found: number;
-  hints_used: number;
-  elapsed_ms: number;
-  longest_word: string | null;
-  pangrams_found: number;
-  best_no_hint_score: number;
-  long_words_count?: number;
-  is_daily?: number;
-  played_at_date?: string | null;
-}
-
-async function consolidateLegacyPlayerStatsAsync(db: Kysely<Database>): Promise<void> {
-  if (!(await hasTableAsync(db, 'player_stats'))) return;
-
-  const statRowsResult = await sql<LegacyPlayerStatRow>`
-    SELECT player_id, puzzle_number, date, best_rank, best_score, max_score,
-           words_found, hints_used, elapsed_ms, longest_word, pangrams_found,
-           best_no_hint_score, long_words_count, is_daily, played_at_date
-    FROM player_stats
-  `.execute(db);
-
-  const existingStates = await db
-    .selectFrom('player_puzzle_states')
-    .select([
-      'player_id',
-      'puzzle_number',
-      'found_words',
-      'score',
-      'hints_unlocked',
-      'score_before_hints',
-      'revealed',
-    ])
-    .execute();
-
-  const stateMap = new Map(
-    existingStates.map((row) => [`${Number(row.player_id)}:${Number(row.puzzle_number)}`, row]),
-  );
-
-  for (const r of statRowsResult.rows) {
-    const playerId = Number(r.player_id);
-    const puzzleNumber = Number(r.puzzle_number);
-    const statRecord: StatsRecord = {
-      puzzle_number: puzzleNumber,
-      date: r.date,
-      best_rank: r.best_rank,
-      best_score: Number(r.best_score),
-      max_score: Number(r.max_score),
-      words_found: Number(r.words_found),
-      hints_used: Number(r.hints_used),
-      elapsed_ms: Number(r.elapsed_ms),
-      longest_word: r.longest_word ?? undefined,
-      pangrams_found: Number(r.pangrams_found),
-      best_no_hint_score: Number(r.best_no_hint_score),
-      long_words_count: Number(r.long_words_count ?? 0),
-      is_daily: Boolean(r.is_daily),
-      played_at_date: r.played_at_date ?? undefined,
-    };
-
-    const existing = stateMap.get(`${playerId}:${puzzleNumber}`);
-    if (existing) {
-      let foundCount = 0;
-      let hintsCount = 0;
-      try {
-        const fw = JSON.parse(existing.found_words) as unknown;
-        if (Array.isArray(fw)) foundCount = fw.length;
-        const hu = JSON.parse(existing.hints_unlocked) as unknown;
-        if (Array.isArray(hu)) hintsCount = hu.length;
-      } catch {
-        // fallback to frozen snapshot
-      }
-      const stateScore = Number(existing.score);
-      const stateNoHint = hintsCount === 0 ? stateScore : Number(existing.score_before_hints ?? 0);
-      const needsFrozen =
-        Boolean(existing.revealed) ||
-        foundCount === 0 ||
-        statRecord.best_score > stateScore ||
-        statRecord.words_found > foundCount ||
-        (statRecord.best_no_hint_score ?? 0) > stateNoHint;
-
-      await db
-        .updateTable('player_puzzle_states')
-        .set({
-          date: statRecord.date,
-          max_score: statRecord.max_score,
-          is_daily: statRecord.is_daily ? 1 : 0,
-          played_at_date: statRecord.played_at_date ?? null,
-          elapsed_ms: statRecord.elapsed_ms,
-          frozen_stats_json: needsFrozen ? JSON.stringify(statRecord) : null,
-        })
-        .where('player_id', '=', playerId)
-        .where('puzzle_number', '=', puzzleNumber)
-        .execute();
-    } else {
-      await db
-        .insertInto('player_puzzle_states')
-        .values({
-          player_id: playerId,
-          puzzle_number: puzzleNumber,
-          found_words: '[]',
-          score: statRecord.best_score,
-          hints_unlocked: '[]',
-          started_at: 0,
-          total_paused_ms: 0,
-          score_before_hints: null,
-          revealed: 0,
-          date: statRecord.date,
-          max_score: statRecord.max_score,
-          is_daily: statRecord.is_daily ? 1 : 0,
-          played_at_date: statRecord.played_at_date ?? null,
-          elapsed_ms: statRecord.elapsed_ms,
-          frozen_stats_json: JSON.stringify(statRecord),
-        })
-        .execute();
-    }
-  }
-
-  await sql`DROP TABLE IF EXISTS player_stats`.execute(db);
-}
+export { ensureColumnAsync };
 
 interface AsyncMigration {
   version: string;
   description: string;
   up: (db: Kysely<Database>) => Promise<void>;
   postUp?: (db: Kysely<Database>) => Promise<void>;
-}
-
-async function hasTableAsync(db: Kysely<Database>, table: string): Promise<boolean> {
-  const result = await sql<{ name: string }>`
-    SELECT name FROM sqlite_master WHERE type = 'table' AND name = ${table}
-  `.execute(db);
-  return result.rows.length > 0;
-}
-
-export async function ensureColumnAsync(
-  db: Kysely<Database>,
-  table: string,
-  column: string,
-  decl: string,
-): Promise<void> {
-  if (!(await hasTableAsync(db, table))) return;
-  const info = await sql<{ name: string }>`PRAGMA table_info(${sql.raw(table)})`.execute(db);
-  if (info.rows.some((row) => row.name === column)) return;
-  await sql`ALTER TABLE ${sql.raw(table)} ADD COLUMN ${sql.raw(column)} ${sql.raw(decl)}`.execute(
-    db,
-  );
-}
-
-async function seedCuratedBlockedWordsAsync(db: Kysely<Database>): Promise<void> {
-  if (!(await hasTableAsync(db, 'blocked_words'))) return;
-  if (CURATED_BLOCKED_WORDS.length === 0) return;
-
-  await db
-    .insertInto('blocked_words')
-    .values(CURATED_BLOCKED_WORDS.map((word) => ({ word })))
-    .onConflict((oc) => oc.column('word').doNothing())
-    .execute();
 }
 
 export const ASYNC_MIGRATIONS: readonly AsyncMigration[] = [
@@ -317,51 +168,53 @@ export const ASYNC_MIGRATIONS: readonly AsyncMigration[] = [
       }
     },
     async postUp(db) {
-      if (!(await hasTableAsync(db, 'puzzles'))) return;
-
-      const missingRows = await db
-        .selectFrom('puzzles')
-        .select(['slot', 'letters', 'center'])
-        .where('is_active', '=', 1)
-        .where('computed_data', 'is', null)
-        .orderBy('slot', 'asc')
-        .execute();
-      if (missingRows.length === 0) return;
-
-      if (getWordlist().size === 0) {
-        loadWordlist();
+      await backfillMissingActivePuzzlesAsync(db);
+    },
+  },
+  {
+    version: '0011-turso-hygiene-and-data-repair',
+    description:
+      'Drop legacy litestream tables and dead config key, prune expired sessions/tickets and empty orphan players, sync combinations.in_rotation, and repair is_daily via Helsinki started_at',
+    async up(db) {
+      await sql`DROP TABLE IF EXISTS _litestream_lock`.execute(db);
+      await sql`DROP TABLE IF EXISTS _litestream_seq`.execute(db);
+      if (await hasTableAsync(db, 'config')) {
+        await sql`DELETE FROM config WHERE key = 'puzzle_cache_generation'`.execute(db);
       }
-      if (getWordlist().size === 0) return;
 
-      const blockedRows = (await hasTableAsync(db, 'blocked_words'))
-        ? await db.selectFrom('blocked_words').select('word').orderBy('word', 'asc').execute()
-        : [];
-      const blockedWords = blockedRows.map((r) => r.word);
-
-      const CHUNK_SIZE = 5;
-      for (let i = 0; i < missingRows.length; i += CHUNK_SIZE) {
-        const chunk = missingRows.slice(i, i + CHUNK_SIZE);
-        await Promise.all(
-          chunk.map(async (row) => {
-            const slot = Number(row.slot);
-            const computed = computePuzzle(row.letters, row.center, blockedWords);
-            const computedJson = JSON.stringify(computed);
-            await runSingleWriteWithRetry(() =>
-              db
-                .updateTable('puzzles')
-                .set({
-                  max_score: computed.max_score,
-                  word_count: computed.hint_data.word_count,
-                  pangram_count: computed.hint_data.pangram_count,
-                  computed_data: computedJson,
-                })
-                .where('slot', '=', slot)
-                .where('computed_data', 'is', null)
-                .execute(),
-            );
-          }),
-        );
+      const nowIso = new Date().toISOString();
+      if (await hasTableAsync(db, 'player_sessions')) {
+        await sql`
+          DELETE FROM player_sessions
+          WHERE julianday(expires_at) <= julianday(${nowIso})
+        `.execute(db);
       }
+      if (await hasTableAsync(db, 'player_transfer_tickets')) {
+        await sql`
+          DELETE FROM player_transfer_tickets
+          WHERE expires_at <= ${nowIso}
+        `.execute(db);
+      }
+      if (
+        (await hasTableAsync(db, 'players')) &&
+        (await hasTableAsync(db, 'player_puzzle_states')) &&
+        (await hasTableAsync(db, 'player_sessions'))
+      ) {
+        await sql`
+          DELETE FROM players
+          WHERE preferences IS NULL
+            AND NOT EXISTS (
+              SELECT 1 FROM player_puzzle_states s WHERE s.player_id = players.id
+            )
+            AND NOT EXISTS (
+              SELECT 1 FROM player_sessions ps WHERE ps.player_id = players.id
+            )
+        `.execute(db);
+      }
+    },
+    async postUp(db) {
+      await syncCombinationsInRotationAsync(db);
+      await repairIsDailyFromStartedAtAsync(db);
     },
   },
 ];

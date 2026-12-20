@@ -1,0 +1,210 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { PuzzleResponse, StatsRecord } from '@sanakenno/shared';
+import * as clientModule from '../../packages/web/src/api/client.js';
+import { handleAcceptedWordEffects } from '../../packages/web/src/features/gameplay/gameplay-effects.js';
+import {
+  getOrCreateTelemetrySessionId,
+  loadFromStorage,
+  saveToStorage,
+  STATS_STORAGE_KEY,
+  TELEMETRY_SESSION_ID_KEY,
+} from '../../packages/web/src/features/gameplay/storage.js';
+import { resetInFlightPlayerInit } from '../../packages/web/src/features/player-sync/player-init.js';
+import {
+  AUTH_TOKEN_STORAGE_KEY,
+  PLAYER_KEY_STORAGE_KEY,
+} from '../../packages/web/src/features/player-sync/sync-reconcile.js';
+import { useAuthStore } from '../../packages/web/src/features/player-sync/useAuthStore.js';
+
+function makeStatRecord(overrides: Partial<StatsRecord> = {}): StatsRecord {
+  return {
+    puzzle_number: 1,
+    date: '2026-04-10',
+    best_rank: 'Onnistuja',
+    best_score: 30,
+    max_score: 100,
+    words_found: 5,
+    hints_used: 0,
+    elapsed_ms: 60000,
+    longest_word: '',
+    pangrams_found: 0,
+    best_no_hint_score: 30,
+    is_daily: false,
+    long_words_count: 0,
+    ...overrides,
+  };
+}
+
+describe('Lazy player initialization, token recovery & telemetry session_id (Spec 53)', () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+    resetInFlightPlayerInit();
+    window.localStorage.clear();
+    useAuthStore.setState({
+      isLoggedIn: false,
+      playerId: null,
+      playerKey: null,
+      isLinked: false,
+      sessionCount: 1,
+      isLoading: false,
+      error: null,
+    });
+  });
+
+  it('stays guest without calling auth/init when storage is completely empty', async () => {
+    const initSpy = vi.spyOn(clientModule, 'postPlayerAuthInit');
+
+    await useAuthStore.getState().initialize();
+
+    expect(initSpy).not.toHaveBeenCalled();
+    expect(useAuthStore.getState()).toMatchObject({
+      isLoggedIn: false,
+      playerId: null,
+      playerKey: null,
+      isLinked: false,
+      isLoading: false,
+    });
+  });
+
+  it('deduplicates concurrent ensurePlayerInitialized calls into a single auth/init request', async () => {
+    const newKey = 'd'.repeat(64);
+    const initSpy = vi.spyOn(clientModule, 'postPlayerAuthInit').mockResolvedValueOnce({
+      player_key: newKey,
+      token: 'lazy-tok',
+      player_id: 91,
+    });
+
+    const [tok1, tok2] = await Promise.all([
+      useAuthStore.getState().ensurePlayerInitialized(),
+      useAuthStore.getState().ensurePlayerInitialized(),
+    ]);
+
+    expect(initSpy).toHaveBeenCalledTimes(1);
+    expect(tok1).toBe('lazy-tok');
+    expect(tok2).toBe('lazy-tok');
+    expect(useAuthStore.getState().playerId).toBe(91);
+  });
+
+  it('reads legacy unquoted v1.0 auth token and rewrites it to canonical JSON', async () => {
+    window.localStorage.setItem(AUTH_TOKEN_STORAGE_KEY, 'legacy-raw-hex-token');
+    vi.spyOn(clientModule, 'fetchPlayerMe').mockResolvedValueOnce({
+      player_id: 55,
+      session_count: 1,
+    });
+    vi.spyOn(clientModule, 'fetchPlayerSync').mockResolvedValueOnce({
+      stats: { version: 1, records: [] },
+      puzzle_states: [],
+    });
+
+    await useAuthStore.getState().initialize();
+
+    expect(useAuthStore.getState().playerId).toBe(55);
+    expect(window.localStorage.getItem(AUTH_TOKEN_STORAGE_KEY)).toBe('"legacy-raw-hex-token"');
+  });
+
+  it('recovers an expired session via storedPlayerKey without minting a new player_id', async () => {
+    const existingKey = 'c'.repeat(64);
+    saveToStorage(AUTH_TOKEN_STORAGE_KEY, 'expired-tok');
+    saveToStorage(PLAYER_KEY_STORAGE_KEY, existingKey);
+    saveToStorage(STATS_STORAGE_KEY, { records: [makeStatRecord({ puzzle_number: 9 })] });
+
+    vi.spyOn(clientModule, 'fetchPlayerMe').mockResolvedValueOnce(null);
+    const initSpy = vi.spyOn(clientModule, 'postPlayerAuthInit');
+    const transferSpy = vi.spyOn(clientModule, 'postPlayerTransferUse').mockResolvedValueOnce({
+      token: 'recovered-tok',
+      player_id: 42,
+      session_count: 2,
+      stats: { version: 1, records: [] },
+      puzzle_states: [],
+    });
+
+    await useAuthStore.getState().initialize();
+
+    expect(initSpy).not.toHaveBeenCalled();
+    expect(transferSpy).toHaveBeenCalledWith(expect.objectContaining({ token: existingKey }), null);
+    expect(useAuthStore.getState()).toMatchObject({
+      isLoggedIn: true,
+      playerId: 42,
+      playerKey: existingKey,
+      sessionCount: 2,
+      isLinked: true,
+    });
+    expect(loadFromStorage(AUTH_TOKEN_STORAGE_KEY)).toBe('recovered-tok');
+  });
+
+  it('includes a persistent 32-hex anonymous session_id on rank achievement telemetry', () => {
+    const achSpy = vi.spyOn(clientModule, 'postAchievement').mockImplementation(() => undefined);
+    vi.spyOn(clientModule, 'postWordFind').mockImplementation(() => undefined);
+
+    const sid = getOrCreateTelemetrySessionId();
+    expect(sid).toMatch(/^[0-9a-f]{32}$/);
+    expect(loadFromStorage<string>(TELEMETRY_SESSION_ID_KEY)).toBe(sid);
+    expect(getOrCreateTelemetrySessionId()).toBe(sid);
+
+    const puzzle: PuzzleResponse = {
+      center: 'a',
+      letters: ['a', 'e', 'i', 'k', 'l', 'n', 's'],
+      word_hashes: [],
+      hint_data: {
+        word_count: 4,
+        pangram_count: 1,
+        by_letter: { k: 4 },
+        by_length: { '4': 4 },
+        by_pair: { ka: 4 },
+      },
+      max_score: 20,
+      puzzle_number: 1,
+      display_number: 1,
+      total_puzzles: 1,
+    };
+
+    handleAcceptedWordEffects({
+      normalized: 'kana',
+      pts: 1,
+      pangram: false,
+      newFoundWords: new Set(['kana']),
+      newScore: 1,
+      previousRank: 'Etsi sanoja!',
+      newRank: 'Hyvä alku',
+      visibleHintsUnlocked: [],
+      bestNoHintScore: 1,
+      validLetters: new Set(['a', 'e', 'i', 'k', 'l', 'n', 's']),
+      puzzle,
+      startedAt: Date.now() - 5000,
+      totalPausedMs: 0,
+      scoreBeforeHints: null,
+      foundWords: new Set(),
+    });
+
+    expect(achSpy).toHaveBeenCalledWith(expect.objectContaining({ session_id: sid }));
+  });
+
+  it('preserves storedPlayerKey on transient 5xx recovery error and clears only on HTTP 400', async () => {
+    const existingKey = 'b'.repeat(64);
+    saveToStorage(AUTH_TOKEN_STORAGE_KEY, 'expired-tok');
+    saveToStorage(PLAYER_KEY_STORAGE_KEY, existingKey);
+
+    vi.spyOn(clientModule, 'fetchPlayerMe').mockResolvedValueOnce(null);
+    vi.spyOn(clientModule, 'postPlayerTransferUse').mockRejectedValueOnce(
+      Object.assign(new Error('Service unavailable'), { status: 503 }),
+    );
+    const initSpy = vi.spyOn(clientModule, 'postPlayerAuthInit');
+
+    await useAuthStore.getState().initialize();
+
+    expect(initSpy).not.toHaveBeenCalled();
+    expect(loadFromStorage(PLAYER_KEY_STORAGE_KEY)).toBe(existingKey);
+    expect(useAuthStore.getState().isLoading).toBe(false);
+
+    // Explicit HTTP 400 rejection clears invalid credentials
+    vi.spyOn(clientModule, 'fetchPlayerMe').mockResolvedValueOnce(null);
+    vi.spyOn(clientModule, 'postPlayerTransferUse').mockRejectedValueOnce(
+      Object.assign(new Error('Virheellinen tunniste'), { status: 400 }),
+    );
+
+    await useAuthStore.getState().initialize();
+
+    expect(loadFromStorage(PLAYER_KEY_STORAGE_KEY)).toBeNull();
+    expect(loadFromStorage(AUTH_TOKEN_STORAGE_KEY)).toBeNull();
+  });
+});

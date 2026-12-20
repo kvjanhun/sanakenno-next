@@ -403,7 +403,8 @@ describe('Player Sync & Reconcile (Web Store)', () => {
     expect(loadFromStorage(STATS_STORAGE_KEY)).toEqual({ records: [{ puzzle_number: 1 }] });
     expect(loadFromStorage(puzzleStateKey(1))).toEqual({ foundWords: ['kana'] });
     expect(useAuthStore.getState().isLinked).toBe(false);
-    expect(initSpy).toHaveBeenCalledTimes(1);
+    expect(useAuthStore.getState().isLoggedIn).toBe(false);
+    expect(initSpy).not.toHaveBeenCalled();
 
     useAuthStore.setState(linkedState);
     await useAuthStore.getState().logout({ clearLocalProgress: true });
@@ -411,7 +412,7 @@ describe('Player Sync & Reconcile (Web Store)', () => {
     expect(loadFromStorage(STATS_STORAGE_KEY)).toBeNull();
     expect(loadFromStorage(puzzleStateKey(1))).toBeNull();
     expect(window.localStorage.getItem('revealed_1')).toBeNull();
-    expect(initSpy).toHaveBeenCalledTimes(2);
+    expect(initSpy).not.toHaveBeenCalled();
   });
 
   it('refreshSessionCount updates sessionCount and isLinked from /me', async () => {

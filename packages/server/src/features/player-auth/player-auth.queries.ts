@@ -4,6 +4,8 @@ import type { Database } from '../../db/schema.js';
 
 /** Player session lifetime: 90 days in milliseconds. */
 const PLAYER_SESSION_TTL_MS = 90 * 24 * 60 * 60 * 1000;
+/** Renew session expiry when less than 45 days remain. */
+const PLAYER_SESSION_RENEW_THRESHOLD_MS = 45 * 24 * 60 * 60 * 1000;
 
 export interface PlayerSessionData {
   playerId: number;
@@ -90,6 +92,30 @@ export async function validatePlayerToken(
   }
 
   return { playerId: Number(row.player_id) };
+}
+
+/**
+ * Extend a player session's expiry to `now + ttlMs` only when less than `renewThresholdMs` remain.
+ * Returns true if the row was updated.
+ */
+export async function extendPlayerSessionIfExpiring(
+  db: Kysely<Database>,
+  token: string,
+  ttlMs: number = PLAYER_SESSION_TTL_MS,
+  renewThresholdMs: number = PLAYER_SESSION_RENEW_THRESHOLD_MS,
+): Promise<boolean> {
+  const nowMs = Date.now();
+  const thresholdIso = new Date(nowMs + renewThresholdMs).toISOString();
+  const nextExpiresIso = new Date(nowMs + ttlMs).toISOString();
+
+  const res = await db
+    .updateTable('player_sessions')
+    .set({ expires_at: nextExpiresIso })
+    .where('id', '=', token)
+    .where(sql<boolean>`julianday(expires_at) <= julianday(${thresholdIso})`)
+    .executeTakeFirst();
+
+  return Number(res.numUpdatedRows) > 0;
 }
 
 /**

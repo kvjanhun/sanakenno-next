@@ -26,6 +26,7 @@ export interface SyncProgressPayload extends SyncPuzzleState {
   best_no_hint_score?: number;
   is_daily?: boolean;
   played_at_date?: string;
+  elapsed_ms?: number;
 }
 
 /** Valid identifiers for the color palette ("Väriteema") selection. */

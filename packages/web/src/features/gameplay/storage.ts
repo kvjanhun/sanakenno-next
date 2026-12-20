@@ -14,6 +14,9 @@ export { STATS_STORAGE_KEY };
 export const PUZZLE_CACHE_STORAGE_KEY = 'sanakenno_puzzle_cache_v1';
 const MAX_CACHED_PUZZLES = 7;
 
+/** Anonymous 32-hex browser telemetry session ID (kept strictly separate from auth credentials). */
+export const TELEMETRY_SESSION_ID_KEY = 'sanakenno_telemetry_session_id';
+
 interface CachedPuzzleEntry {
   puzzle: PuzzleResponse;
   cachedAt: number;
@@ -179,4 +182,60 @@ export function saveCachedPuzzleResponse(dateKey: string, puzzle: PuzzleResponse
 export function loadCachedPuzzleResponse(dateKey: string): PuzzleResponse | null {
   const existing = loadFromStorage<Record<string, CachedPuzzleEntry>>(PUZZLE_CACHE_STORAGE_KEY);
   return existing?.[dateKey]?.puzzle ?? null;
+}
+
+/**
+ * Read a token from localStorage supporting both JSON-quoted strings (canonical v2.0 format)
+ * and legacy unquoted raw strings (v1.0 format). Rewrites legacy values to canonical JSON.
+ */
+export function loadStoredToken(key: string): string | null {
+  if (typeof window === 'undefined') return null;
+  let raw: string | null = null;
+  try {
+    raw = window.localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    if (typeof parsed === 'string') {
+      const trimmed = parsed.trim();
+      return trimmed.length > 0 ? trimmed : null;
+    }
+    return null;
+  } catch {
+    const trimmed = raw.trim();
+    if (!trimmed) return null;
+    saveToStorage(key, trimmed);
+    return trimmed;
+  }
+}
+
+function generateHex32(): string {
+  if (typeof globalThis.crypto?.getRandomValues === 'function') {
+    const bytes = new Uint8Array(16);
+    globalThis.crypto.getRandomValues(bytes);
+    return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+  }
+  let out = '';
+  for (let i = 0; i < 32; i++) {
+    out += Math.floor(Math.random() * 16).toString(16);
+  }
+  return out;
+}
+
+/**
+ * Return a persistent random 32-hex anonymous browser ID for achievement telemetry.
+ */
+export function getOrCreateTelemetrySessionId(): string {
+  const existing = loadStoredToken(TELEMETRY_SESSION_ID_KEY);
+  if (existing && /^[0-9a-f]{32}$/i.test(existing)) {
+    return existing.toLowerCase();
+  }
+  const fresh = generateHex32();
+  if (typeof window !== 'undefined') {
+    saveToStorage(TELEMETRY_SESSION_ID_KEY, fresh);
+  }
+  return fresh;
 }

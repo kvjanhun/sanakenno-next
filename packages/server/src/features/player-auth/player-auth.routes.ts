@@ -37,6 +37,7 @@ import {
   createPlayerSession,
   createTransferTicket,
   deletePlayerSession,
+  extendPlayerSessionIfExpiring,
   getPlayerById,
   getPlayerByKeyHash,
   getTransferTicket,
@@ -259,7 +260,11 @@ export function createPlayerAuthRoutes(db: Kysely<Database>) {
     })
     .get('/me', authMiddleware, async (c) => {
       const player = c.get('player');
-      const sessionCount = await countActivePlayerSessions(db, player.playerId);
+      const currentToken = c.get('playerToken');
+      const [, sessionCount] = await Promise.all([
+        runSingleWriteWithRetry(() => extendPlayerSessionIfExpiring(db, currentToken)),
+        countActivePlayerSessions(db, player.playerId),
+      ]);
       return c.json({ player_id: player.playerId, session_count: sessionCount }, 200);
     });
 }

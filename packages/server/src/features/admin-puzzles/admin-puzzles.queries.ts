@@ -7,6 +7,7 @@ import {
   getEpochDate,
 } from '../puzzle/puzzle.queries.js';
 import { computePuzzle, MIN_WORD_LENGTH, normalizeWord } from '../puzzle/wordlist.js';
+import { syncCombinationRotationFlag } from './combination-rotation.queries.js';
 
 export interface PuzzleRow {
   slot: number;
@@ -98,7 +99,10 @@ export async function insertOrUpdatePuzzle(
   letters: string,
   center: string,
 ) {
-  const blockedWords = await getBlockedWords(db);
+  const [previous, blockedWords] = await Promise.all([
+    getPuzzleBySlot(db, slot),
+    getBlockedWords(db),
+  ]);
   const computed = computePuzzle(letters, center, blockedWords);
   const computedJson = JSON.stringify(computed);
 
@@ -127,9 +131,19 @@ export async function insertOrUpdatePuzzle(
       }),
     )
     .execute();
+
+  const nextKey = normalizeLettersKey(letters);
+  await syncCombinationRotationFlag(db, nextKey);
+  if (previous) {
+    const prevKey = normalizeLettersKey(previous.letters);
+    if (prevKey && prevKey !== nextKey) {
+      await syncCombinationRotationFlag(db, prevKey);
+    }
+  }
 }
 
 export async function softDeletePuzzle(db: Kysely<Database>, slot: number) {
+  const previous = await getPuzzleBySlot(db, slot);
   await db
     .updateTable('puzzles')
     .set({
@@ -138,6 +152,9 @@ export async function softDeletePuzzle(db: Kysely<Database>, slot: number) {
     })
     .where('slot', '=', slot)
     .execute();
+  if (previous) {
+    await syncCombinationRotationFlag(db, normalizeLettersKey(previous.letters));
+  }
 }
 
 export async function swapPuzzles(

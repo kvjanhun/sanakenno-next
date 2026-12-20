@@ -1,14 +1,13 @@
+import { create } from 'zustand';
 import {
   getHelsinkiDateString,
   type PlayerStats,
   type SyncProgressPayload,
   type TransferTicketResponse,
 } from '@sanakenno/shared';
-import { create } from 'zustand';
 import {
   fetchPlayerMe,
   fetchPlayerSync,
-  postPlayerAuthInit,
   postPlayerLogout,
   postPlayerRotate,
   postPlayerTransferCreate,
@@ -21,12 +20,20 @@ import { filterVisibleHintIds } from '../gameplay/hints.js';
 import {
   getRawStorage,
   loadFromStorage,
+  loadStoredToken,
   readSavedPuzzleState,
   removeFromStorage,
   saveToStorage,
   STATS_STORAGE_KEY,
 } from '../gameplay/storage.js';
 import { registerPreferenceSyncCallback } from '../theme/preference-sync.js';
+import {
+  clearStoredAuthCredentials,
+  createOrGetPlayerIdentity,
+  hasLocalProgress,
+  persistLinkedFlag,
+  recoverSessionWithPlayerKey,
+} from './player-init.js';
 import {
   AUTH_TOKEN_STORAGE_KEY,
   buildLocalPreferences,
@@ -45,14 +52,15 @@ export interface AuthState {
   sessionCount: number;
   isLoading: boolean;
   error: string | null;
+
   initialize: () => Promise<void>;
-  refreshSessionCount: () => Promise<void>;
   initPlayer: () => Promise<void>;
+  ensurePlayerInitialized: () => Promise<string | null>;
+  refreshSessionCount: () => Promise<void>;
   revealShareOptions: () => void;
   sendTransferEmail: (email: string) => Promise<void>;
   useTransfer: (token: string) => Promise<void>;
   rotatePlayerKey: () => Promise<void>;
-  clearError: () => void;
   logout: (options?: { clearLocalProgress?: boolean }) => Promise<void>;
   syncProgress: (payload: SyncProgressPayload) => Promise<void>;
   syncProgressDebounced: (payload: SyncProgressPayload) => void;
@@ -60,13 +68,14 @@ export interface AuthState {
   flushPendingSync: () => Promise<void>;
   requestTransferTicket: () => Promise<TransferTicketResponse>;
   syncPreferences: () => Promise<void>;
+  clearError: () => void;
 }
 
-const pendingSyncQueue = new Map<number, SyncProgressPayload>();
-let debounceTimer: ReturnType<typeof setTimeout> | null = null;
-let queueVersion = 0;
-let inFlightFlush: Promise<void> | null = null;
 const DEBOUNCE_DELAY_MS = 1500;
+let debounceTimer: ReturnType<typeof setTimeout> | null = null;
+const pendingSyncQueue = new Map<number, SyncProgressPayload>();
+let inFlightFlush: Promise<void> | null = null;
+let queueVersion = 0;
 
 export const useAuthStore = create<AuthState>((set, get) => ({
   isLoggedIn: false,
@@ -86,12 +95,54 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
   initialize: async () => {
     if (typeof window === 'undefined') return;
-    const storedToken = loadFromStorage<string>(AUTH_TOKEN_STORAGE_KEY);
-    const storedPlayerKey = loadFromStorage<string>(PLAYER_KEY_STORAGE_KEY);
+    const storedToken = loadStoredToken(AUTH_TOKEN_STORAGE_KEY);
+    const storedPlayerKey = loadStoredToken(PLAYER_KEY_STORAGE_KEY);
     const storedIsLinked = getRawStorage(LINKED_STATE_STORAGE_KEY) === 'true';
 
+    const recoverWithKey = async (): Promise<'recovered' | 'transient_error' | 'unavailable'> => {
+      if (!storedPlayerKey) return 'unavailable';
+      const result = await recoverSessionWithPlayerKey(storedPlayerKey, () => {
+        void get().syncPreferences();
+      });
+      if (result.status === 'recovered') {
+        set({
+          isLoggedIn: true,
+          playerId: result.identity.playerId,
+          playerKey: result.identity.playerKey,
+          sessionCount: result.identity.sessionCount,
+          isLinked: result.identity.isLinked,
+          isLoading: false,
+        });
+        if (result.changed && typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('sanakenno:sync-reload'));
+        }
+        return 'recovered';
+      }
+      if (result.status === 'transient_error') {
+        set({ isLoading: false });
+        return 'transient_error';
+      }
+      return 'unavailable';
+    };
+
     if (!storedToken) {
-      await get().initPlayer();
+      set({ isLoading: true, isLinked: storedIsLinked, playerKey: storedPlayerKey });
+      const recovery = await recoverWithKey();
+      if (recovery !== 'unavailable') return;
+      if (storedPlayerKey) {
+        clearStoredAuthCredentials();
+      }
+      if (hasLocalProgress()) {
+        await get().initPlayer();
+      } else {
+        set({
+          isLoggedIn: false,
+          playerId: null,
+          playerKey: null,
+          isLinked: false,
+          isLoading: false,
+        });
+      }
       return;
     }
 
@@ -99,28 +150,27 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     try {
       const me = await fetchPlayerMe(storedToken);
       if (!me) {
-        // Expired session -> re-init
-        await get().initPlayer();
+        const recovery = await recoverWithKey();
+        if (recovery !== 'unavailable') return;
+        clearStoredAuthCredentials();
+        if (hasLocalProgress()) {
+          await get().initPlayer();
+        } else {
+          set({
+            isLoggedIn: false,
+            playerId: null,
+            playerKey: null,
+            isLinked: false,
+            isLoading: false,
+          });
+        }
         return;
       }
 
       const sessionCount = me.session_count ?? 1;
-      const isLinked = sessionCount > 1;
-      if (isLinked) {
-        saveToStorage(LINKED_STATE_STORAGE_KEY, 'true');
-      } else {
-        removeFromStorage(LINKED_STATE_STORAGE_KEY);
-      }
+      const isLinked = persistLinkedFlag(sessionCount);
+      set({ isLoggedIn: true, playerId: me.player_id, sessionCount, isLinked, isLoading: false });
 
-      set({
-        isLoggedIn: true,
-        playerId: me.player_id,
-        sessionCount,
-        isLinked,
-        isLoading: false,
-      });
-
-      // Background pull & merge
       const syncData = await fetchPlayerSync(storedToken);
       if (syncData) {
         const localBefore = gatherLocalData();
@@ -143,34 +193,17 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   initPlayer: async () => {
     set({ isLoading: true, error: null });
     try {
-      const { player_key, token, player_id } = await postPlayerAuthInit();
-      saveToStorage(AUTH_TOKEN_STORAGE_KEY, token);
-      saveToStorage(PLAYER_KEY_STORAGE_KEY, player_key);
-
-      set({
-        isLoggedIn: true,
-        playerId: player_id,
-        playerKey: player_key,
-        sessionCount: 1,
-        isLinked: false,
-        isLoading: false,
+      await createOrGetPlayerIdentity((identity) => {
+        set({
+          isLoggedIn: true,
+          playerId: identity.playerId,
+          playerKey: identity.playerKey,
+          sessionCount: identity.sessionCount,
+          isLinked: identity.isLinked,
+          isLoading: false,
+        });
       });
-
-      // Upload local data to initialize the player on server
-      const local = gatherLocalData();
-      if (local.stats.records.length > 0 || local.puzzle_states.length > 0) {
-        const res = await postPlayerTransferUse(
-          {
-            token: player_key,
-            stats: local.stats,
-            puzzle_states: local.puzzle_states,
-          },
-          token,
-        ).catch(() => undefined);
-        if (res?.token) {
-          saveToStorage(AUTH_TOKEN_STORAGE_KEY, res.token);
-        }
-      }
+      set({ isLoading: false });
     } catch (err: unknown) {
       set({
         isLoading: false,
@@ -179,19 +212,22 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     }
   },
 
+  ensurePlayerInitialized: async () => {
+    const existingToken = loadStoredToken(AUTH_TOKEN_STORAGE_KEY);
+    if (existingToken) return existingToken;
+    await get().initPlayer();
+    return loadStoredToken(AUTH_TOKEN_STORAGE_KEY);
+  },
+
   refreshSessionCount: async () => {
-    const token = loadFromStorage<string>(AUTH_TOKEN_STORAGE_KEY);
+    const token = loadStoredToken(AUTH_TOKEN_STORAGE_KEY);
     if (!token) return;
     try {
       const me = await fetchPlayerMe(token);
       if (me) {
         const count = me.session_count ?? 1;
-        if (count > 1) {
-          saveToStorage(LINKED_STATE_STORAGE_KEY, 'true');
-        } else {
-          removeFromStorage(LINKED_STATE_STORAGE_KEY);
-        }
-        set({ sessionCount: count, isLinked: count > 1 });
+        const isLinked = persistLinkedFlag(count);
+        set({ sessionCount: count, isLinked });
       }
     } catch {
       // ignore network errors
@@ -199,7 +235,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
 
   sendTransferEmail: async (email: string) => {
-    const token = loadFromStorage<string>(AUTH_TOKEN_STORAGE_KEY);
+    const token = await get().ensurePlayerInitialized();
     const playerKey = get().playerKey;
     if (!token) {
       set({ error: 'Kirjautuminen puuttuu' });
@@ -227,14 +263,10 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
     set({ isLoading: true, error: null });
     try {
-      const currentToken = loadFromStorage<string>(AUTH_TOKEN_STORAGE_KEY);
+      const currentToken = loadStoredToken(AUTH_TOKEN_STORAGE_KEY);
       const local = gatherLocalData();
       const res = await postPlayerTransferUse(
-        {
-          token,
-          stats: local.stats,
-          puzzle_states: local.puzzle_states,
-        },
+        { token, stats: local.stats, puzzle_states: local.puzzle_states },
         currentToken,
       );
 
@@ -246,18 +278,14 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         removeFromStorage(PLAYER_KEY_STORAGE_KEY);
       }
       const count = res.session_count ?? 1;
-      if (count > 1) {
-        saveToStorage(LINKED_STATE_STORAGE_KEY, 'true');
-      } else {
-        removeFromStorage(LINKED_STATE_STORAGE_KEY);
-      }
+      const isLinked = persistLinkedFlag(count);
 
       set({
         isLoggedIn: true,
         playerId: res.player_id,
         playerKey: isPermanentKey ? token : null,
         sessionCount: count,
-        isLinked: count > 1,
+        isLinked,
         isLoading: false,
       });
 
@@ -274,7 +302,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
 
   rotatePlayerKey: async () => {
-    const token = loadFromStorage<string>(AUTH_TOKEN_STORAGE_KEY);
+    const token = await get().ensurePlayerInitialized();
     if (!token) return;
 
     set({ isLoading: true, error: null });
@@ -292,13 +320,11 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
 
   logout: async (options?: { clearLocalProgress?: boolean }) => {
-    const token = loadFromStorage<string>(AUTH_TOKEN_STORAGE_KEY);
+    const token = loadStoredToken(AUTH_TOKEN_STORAGE_KEY);
     if (token) {
       await postPlayerLogout(token).catch(() => undefined);
     }
-    removeFromStorage(AUTH_TOKEN_STORAGE_KEY);
-    removeFromStorage(PLAYER_KEY_STORAGE_KEY);
-    removeFromStorage(LINKED_STATE_STORAGE_KEY);
+    clearStoredAuthCredentials();
 
     if (options?.clearLocalProgress) {
       removeFromStorage(STATS_STORAGE_KEY);
@@ -327,15 +353,14 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       sessionCount: 1,
       isLinked: false,
     });
-    // Create fresh player identity
-    await get().initPlayer();
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent('sanakenno:sync-reload'));
     }
   },
 
   syncProgress: async (payload: SyncProgressPayload) => {
-    const token = loadFromStorage<string>(AUTH_TOKEN_STORAGE_KEY);
+    const token =
+      loadStoredToken(AUTH_TOKEN_STORAGE_KEY) ?? (await get().ensurePlayerInitialized());
     if (!token) return;
     await postSyncProgress(token, payload);
   },
@@ -350,7 +375,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
 
   syncRevealedPuzzle: async (puzzleNumber: number) => {
-    const token = loadFromStorage<string>(AUTH_TOKEN_STORAGE_KEY);
+    const token = await get().ensurePlayerInitialized();
     if (!token) return;
     const saved = readSavedPuzzleState(puzzleNumber);
     const stats = loadFromStorage<PlayerStats>(STATS_STORAGE_KEY);
@@ -368,6 +393,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         score_before_hints: hintsUnlocked.length > 0 ? (saved?.scoreBeforeHints ?? null) : null,
         revealed: true,
         max_score: record?.max_score ?? 0,
+        elapsed_ms: record?.elapsed_ms,
       });
     } catch {
       // Offline or transient failure: local revealed_<slot> will sync on next initialize pull/push
@@ -386,7 +412,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
     const runFlush = async () => {
       while (pendingSyncQueue.size > 0) {
-        const token = loadFromStorage<string>(AUTH_TOKEN_STORAGE_KEY);
+        const token =
+          loadStoredToken(AUTH_TOKEN_STORAGE_KEY) ?? (await get().ensurePlayerInitialized());
         if (!token) return;
 
         const startVersion = queueVersion;
@@ -400,7 +427,6 @@ export const useAuthStore = create<AuthState>((set, get) => ({
               pendingSyncQueue.delete(slot);
             }
           } catch {
-            // Keep in queue for next flush attempt
             hadFailure = true;
           }
         }
@@ -418,13 +444,13 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
 
   requestTransferTicket: async () => {
-    const token = loadFromStorage<string>(AUTH_TOKEN_STORAGE_KEY);
+    const token = await get().ensurePlayerInitialized();
     if (!token) throw new Error('Kirjautuminen puuttuu');
     return await postPlayerTransferTicket(token);
   },
 
   syncPreferences: async () => {
-    const token = loadFromStorage<string>(AUTH_TOKEN_STORAGE_KEY);
+    const token = await get().ensurePlayerInitialized();
     if (!token) return;
     const prefs = buildLocalPreferences();
     await postSyncPreferences(token, prefs);

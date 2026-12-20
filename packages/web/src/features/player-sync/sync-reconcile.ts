@@ -309,6 +309,7 @@ export function pushLocalDataAheadOfServer(
         best_no_hint_score: localRecord?.best_no_hint_score,
         is_daily: localRecord?.is_daily,
         played_at_date: localRecord?.played_at_date,
+        elapsed_ms: localRecord?.elapsed_ms,
       });
       pushedPuzzles++;
     }

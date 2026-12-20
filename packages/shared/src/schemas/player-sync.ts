@@ -76,6 +76,7 @@ export const SyncProgressPayloadSchema = z.object({
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}$/)
     .optional(),
+  elapsed_ms: z.number().int().nonnegative().optional(),
 });
 
 export const SyncPreferencesPayloadSchema = PlayerPreferencesSchema;

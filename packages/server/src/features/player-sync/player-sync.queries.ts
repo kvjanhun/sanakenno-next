@@ -170,15 +170,19 @@ export async function upsertCanonicalPuzzleProgress(
   if (!wasRevealed && isNowRevealed) {
     frozenStats = existing ? deriveStatsRecordFromState(existing, meta) : null;
   } else if (!isNowRevealed) {
-    const activeElapsed =
-      mergedState.started_at > 0
-        ? Math.max(0, Date.now() - mergedState.started_at - mergedState.total_paused_ms)
-        : 0;
     date = date || payload.date;
     maxScore = meta ? meta.maxScore : Math.max(existing?.max_score ?? 0, payload.max_score);
     isDaily = resolveCanonicalIsDaily(existing, payload, mergedState.found_words.length > 0);
     playedAtDate = payload.played_at_date ?? playedAtDate;
-    elapsedMs = Math.max(elapsedMs, activeElapsed);
+    if (typeof payload.elapsed_ms === 'number') {
+      elapsedMs = Math.max(elapsedMs, payload.elapsed_ms);
+    } else if (!existing && mergedState.started_at > 0) {
+      const activeElapsed = Math.max(
+        0,
+        Date.now() - mergedState.started_at - mergedState.total_paused_ms,
+      );
+      elapsedMs = Math.max(elapsedMs, activeElapsed);
+    }
   }
 
   const canonical: CanonicalPuzzleState = {
