@@ -14,6 +14,7 @@ import {
   adminButtonClass,
   adminButtonStyle,
 } from './AdminPrimitives.js';
+import { HardestWords } from './HardestWords.js';
 import { WordFinds } from './WordFinds.js';
 
 interface WordDataProps {
@@ -21,7 +22,7 @@ interface WordDataProps {
 }
 
 export function WordData({ csrfToken }: WordDataProps): React.JSX.Element {
-  const [tab, setTab] = useState<'failed' | 'words'>('failed');
+  const [tab, setTab] = useState<'failed' | 'words' | 'hardest'>('failed');
   const [days, setDays] = useState(7);
 
   const {
@@ -57,6 +58,7 @@ export function WordData({ csrfToken }: WordDataProps): React.JSX.Element {
             options={[
               { value: 'failed', label: 'Virhearvaukset' },
               { value: 'words', label: 'Löydetyt sanat' },
+              { value: 'hardest', label: 'Vaikeimmat sanat' },
             ]}
           />
         }
@@ -64,6 +66,8 @@ export function WordData({ csrfToken }: WordDataProps): React.JSX.Element {
 
       {tab === 'words' ? (
         <WordFinds csrfToken={csrfToken} />
+      ) : tab === 'hardest' ? (
+        <HardestWords csrfToken={csrfToken} />
       ) : (
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">

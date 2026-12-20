@@ -316,3 +316,21 @@ export async function adminGetWordFinds(
     'Sanalöytöjen haku epäonnistui',
   );
 }
+
+export async function adminGetHardestWords(
+  csrfToken: string,
+  params: { min_puzzles?: number; max_find_rate?: number; limit?: number } = {},
+) {
+  const query: { min_puzzles?: string; max_find_rate?: string; limit?: string } = {};
+  if (params.min_puzzles !== undefined) query.min_puzzles = String(params.min_puzzles);
+  if (params.max_find_rate !== undefined) query.max_find_rate = String(params.max_find_rate);
+  if (params.limit !== undefined) query.limit = String(params.limit);
+
+  return unwrapRpcJson(
+    await adminApiClient.api.admin['word-finds'].hardest.$get(
+      { query },
+      { headers: csrfHeaders(csrfToken) },
+    ),
+    'Vaikeimpien sanojen haku epäonnistui',
+  );
+}

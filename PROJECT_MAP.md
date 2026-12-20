@@ -25,7 +25,7 @@ sanakenno-next/
       src/
         edge-middleware.ts   # Canonical 302 host redirect (next/www -> sanakenno.fi), hono/secure-headers security headers, zero-DB MAINTENANCE_MODE app & PWA static serving
         lib/                 # Shared server utilities (@hono/zod-validator error hook helper)
-        db/                  # 16-table Kysely Database<Schema>, dual SQLite (BEGIN IMMEDIATE) & repo-owned Turso/libSQL dialect (libsql-dialect.ts), pre-commit interactive & single-write transient retry policy with Cloud Logging `db_retry` JSON warnings (retry.ts), unified async 0001-0011 migration runner with post-commit backfill hooks (async-migrations.ts, migration-helpers.ts), deterministic seed
+        db/                  # 16-table Kysely Database<Schema>, dual SQLite (BEGIN IMMEDIATE) & repo-owned Turso/libSQL dialect (libsql-dialect.ts), pre-commit interactive & single-write transient retry policy with Cloud Logging `db_retry` JSON warnings (retry.ts), unified async 0001-0012 migration runner with post-commit backfill & lock-free affected-puzzle recompute hooks (async-migrations.ts, migration-helpers.ts), deterministic seed
         features/
           health/            # System health & rotation headroom (GET /api/health)
           puzzle/            # Finnish 29-bit bitmask wordlist engine, DB-persisted precomputed puzzle payloads (`puzzles.computed_data`) + scalar metadata (`max_score`, `word_count`, `pangram_count`) covered by `idx_puzzles_active_meta`, pure rotation helpers (`puzzle-rotation.ts`), daily/slot puzzle RPC & single-query archive (GET /api/archive)
@@ -35,8 +35,8 @@ sanakenno-next/
           admin-auth/        # Argon2id admin cookie session auth & CSRF guardrails (POST /api/auth/*)
           admin-puzzles/     # Puzzle CRUD (keeping `combinations.in_rotation` in sync via combination-rotation.queries.ts), swap, center override, preview, blocked words & 14-day schedule (POST/GET/DELETE /api/admin/*)
           admin-suggestions/ # Single-wave no-spoiler puzzle suggestion engine with precomputed recent-penalty stats, curated pangram quality, combinations browser & rejections (GET/POST/DELETE /api/admin/*)
-          admin-analytics/   # Achievement, failed-guess & per-puzzle word-find telemetry aggregations (GET /api/admin/*)
-    admin/                   # @sanakenno/admin — Lazy-loaded TanStack Query admin panel (AdminLayout, LoginPage, PuzzleEditor, usePuzzleEditorQueries, PuzzleSlotControls, VariationsGrid, WordList, AdminWordListPanel, ManualPuzzleForm, BlockedWords, Schedule, CombinationsBrowser, SuggestionPanel, SuggestionRejections, Stats, WordData, WordFinds, useAdminStore, api/admin-client.ts)
+          admin-analytics/   # Achievement, failed-guess, per-puzzle word-find & cross-puzzle hardest-words telemetry aggregations (GET /api/admin/*, including GET /api/admin/word-finds/hardest)
+    admin/                   # @sanakenno/admin — Lazy-loaded TanStack Query admin panel (AdminLayout, LoginPage, PuzzleEditor, usePuzzleEditorQueries, PuzzleSlotControls, VariationsGrid, WordList, AdminWordListPanel, ManualPuzzleForm, BlockedWords, Schedule, CombinationsBrowser, SuggestionPanel, SuggestionRejections, Stats, WordData, WordFinds, HardestWords, useAdminStore, api/admin-client.ts)
     web/                     # @sanakenno/web — React 19 + TanStack Query + Hono RPC client + lucide-react icons
       src/
         api/                 # Typed player Hono RPC client (hc<AppType>) in client.ts

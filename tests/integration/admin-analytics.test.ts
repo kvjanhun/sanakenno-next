@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createAdminUser } from '../../packages/server/src/features/admin-auth/admin-auth.queries.js';
 import { resetLoginRateLimit } from '../../packages/server/src/features/admin-auth/admin-auth.routes.js';
 import {
+  computePuzzle,
   DEFAULT_SEED_WORDS,
   setWordlist,
 } from '../../packages/server/src/features/puzzle/wordlist.js';
@@ -229,6 +230,121 @@ describe('Admin Analytics & Word Data (Kysely + Hono integration)', () => {
         headers: adminHeaders(),
       });
       expect(floatDispRes.status).toBe(400);
+    });
+  });
+
+  describe('GET /api/admin/word-finds/hardest', () => {
+    it('refuses unauthenticated requests with 401', async () => {
+      const res = await harness.app.request('/api/admin/word-finds/hardest');
+      expect(res.status).toBe(401);
+    });
+
+    it('computes cross-puzzle find rates including zero-find words, skips low-traffic slots, and drops blocked words', async () => {
+      const computed1 = computePuzzle('a,e,i,k,l,n,s', 'a');
+      const computed2 = computePuzzle('a,e,i,k,l,n,s', 'k');
+      const computed3 = computePuzzle('a,e,i,k,l,n,s', 's');
+
+      await harness.db
+        .updateTable('puzzles')
+        .set({
+          max_score: computed1.max_score,
+          word_count: computed1.hint_data.word_count,
+          pangram_count: computed1.hint_data.pangram_count,
+          computed_data: JSON.stringify(computed1),
+        })
+        .where('slot', '=', 1)
+        .execute();
+
+      await harness.db
+        .insertInto('puzzles')
+        .values([
+          {
+            slot: 2,
+            letters: 'a,e,i,k,l,n,s',
+            center: 'k',
+            is_active: 1,
+            max_score: computed2.max_score,
+            word_count: computed2.hint_data.word_count,
+            pangram_count: computed2.hint_data.pangram_count,
+            computed_data: JSON.stringify(computed2),
+          },
+          {
+            slot: 3,
+            letters: 'a,e,i,k,l,n,s',
+            center: 's',
+            is_active: 1,
+            max_score: computed3.max_score,
+            word_count: computed3.hint_data.word_count,
+            pangram_count: computed3.hint_data.pangram_count,
+            computed_data: JSON.stringify(computed3),
+          },
+        ])
+        .execute();
+
+      // Slot 1 (max 10 >= 5), Slot 2 (max 20 >= 5), Slot 3 (max 3 < 5 -> excluded!)
+      await harness.db
+        .insertInto('word_finds')
+        .values([
+          { puzzle_number: 1, word: 'kana', count: 10 },
+          { puzzle_number: 1, word: 'sanka', count: 1 },
+          { puzzle_number: 2, word: 'kana', count: 20 },
+          { puzzle_number: 2, word: 'sanka', count: 2 },
+          { puzzle_number: 3, word: 'sana', count: 3 },
+        ])
+        .execute();
+
+      const res = await harness.app.request(
+        '/api/admin/word-finds/hardest?min_puzzles=2&max_find_rate=0.2',
+        { headers: adminHeaders() },
+      );
+      expect(res.status).toBe(200);
+      const body = (await res.json()) as {
+        puzzles_analyzed: number;
+        words: Array<{
+          word: string;
+          puzzles_appeared: number;
+          total_finds: number;
+          estimated_players: number;
+          find_rate: number;
+        }>;
+      };
+
+      expect(body.puzzles_analyzed).toBe(2);
+      // 'lakana' appears in both slot 1 & slot 2 with 0 finds -> find_rate = 0
+      const lakana = body.words.find((w) => w.word === 'lakana');
+      expect(lakana).toBeDefined();
+      expect(lakana?.puzzles_appeared).toBe(2);
+      expect(lakana?.total_finds).toBe(0);
+      expect(lakana?.estimated_players).toBe(30);
+      expect(lakana?.find_rate).toBe(0);
+
+      // 'sanka' has (1+2) / (10+20) = 0.1
+      const sanka = body.words.find((w) => w.word === 'sanka');
+      expect(sanka).toBeDefined();
+      expect(sanka?.total_finds).toBe(3);
+      expect(sanka?.estimated_players).toBe(30);
+      expect(sanka?.find_rate).toBeCloseTo(0.1);
+
+      // 'kana' has 30/30 = 1.0 -> excluded
+      expect(body.words.find((w) => w.word === 'kana')).toBeUndefined();
+
+      // Blocking 'sanka' removes it from hardest words immediately
+      const blockRes = await harness.app.request('/api/admin/block', {
+        method: 'POST',
+        headers: { ...adminHeaders(), 'Content-Type': 'application/json' },
+        body: JSON.stringify({ word: 'sanka' }),
+      });
+      expect(blockRes.status).toBe(200);
+
+      const resAfter = await harness.app.request(
+        '/api/admin/word-finds/hardest?min_puzzles=2&max_find_rate=0.2',
+        { headers: adminHeaders() },
+      );
+      expect(resAfter.status).toBe(200);
+      const bodyAfter = (await resAfter.json()) as {
+        words: Array<{ word: string }>;
+      };
+      expect(bodyAfter.words.find((w) => w.word === 'sanka')).toBeUndefined();
     });
   });
 });

@@ -2,6 +2,7 @@ import { zValidator } from '@hono/zod-validator';
 import {
   AdminAchievementsQuerySchema,
   AdminFailedGuessesQuerySchema,
+  AdminHardestWordsQuerySchema,
   AdminWordFindsQuerySchema,
   compareFinnishAlphabetically,
 } from '@sanakenno/shared';
@@ -17,6 +18,7 @@ import { getActiveSlots, getFullPuzzleBySlot } from '../puzzle/puzzle.queries.js
 import {
   getAchievementRows,
   getFailedGuessRows,
+  getHardestWordsAcrossPuzzles,
   getWordFindRows,
   groupAchievementsByDay,
   groupFailedGuessesByDay,
@@ -117,5 +119,19 @@ export function createAdminAnalyticsRoutes(db: Kysely<Database>) {
         },
         200,
       );
+    })
+    .get('/word-finds/hardest', zValidator('query', AdminHardestWordsQuerySchema), async (c) => {
+      const q = c.req.valid('query') ?? {};
+      const minPuzzles = q.min_puzzles ?? 2;
+      const maxFindRate = q.max_find_rate ?? 0.15;
+      const limit = q.limit ?? 50;
+
+      const result = await getHardestWordsAcrossPuzzles(db, {
+        minPuzzles,
+        maxFindRate,
+        limit,
+      });
+
+      return c.json(result, 200);
     });
 }

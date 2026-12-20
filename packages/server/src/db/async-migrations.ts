@@ -1,10 +1,11 @@
 import { sql, type Kysely } from 'kysely';
-import { BASELINE_STATEMENTS } from './baseline-sql.js';
+import { BASELINE_STATEMENTS, EMPIRICAL_UNFINDABLE_BLOCKED_WORDS } from './baseline-sql.js';
 import {
   backfillMissingActivePuzzlesAsync,
   consolidateLegacyPlayerStatsAsync,
   ensureColumnAsync,
   hasTableAsync,
+  recomputeActivePuzzlesAffectedByWordsAsync,
   repairIsDailyFromStartedAtAsync,
   seedCuratedBlockedWordsAsync,
   syncCombinationsInRotationAsync,
@@ -215,6 +216,20 @@ export const ASYNC_MIGRATIONS: readonly AsyncMigration[] = [
     async postUp(db) {
       await syncCombinationsInRotationAsync(db);
       await repairIsDailyFromStartedAtAsync(db);
+    },
+  },
+  {
+    version: '0012-curated-unfindable-words-and-recompute',
+    description:
+      'Seed empirically unfindable Kotus edge-case words and mulkku into blocked_words, then recompute affected active puzzles lock-free',
+    async up(db) {
+      await seedCuratedBlockedWordsAsync(db, ['mulkku', ...EMPIRICAL_UNFINDABLE_BLOCKED_WORDS]);
+    },
+    async postUp(db) {
+      await recomputeActivePuzzlesAffectedByWordsAsync(db, [
+        'mulkku',
+        ...EMPIRICAL_UNFINDABLE_BLOCKED_WORDS,
+      ]);
     },
   },
 ];

@@ -2,6 +2,7 @@ export { AdminLayout, AdminLayout as default, type AdminLayoutProps } from './Ad
 export { AdminWordListPanel } from './AdminWordListPanel.js';
 export { BlockedWords } from './BlockedWords.js';
 export { CombinationsBrowser } from './CombinationsBrowser.js';
+export { HardestWords } from './HardestWords.js';
 export { LoginPage } from './LoginPage.js';
 export { ManualPuzzleForm } from './ManualPuzzleForm.js';
 export { PuzzleEditor } from './PuzzleEditor.js';

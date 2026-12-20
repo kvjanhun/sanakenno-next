@@ -197,6 +197,21 @@ export const AdminWordFindsResponseSchema = z.object({
 });
 export type AdminWordFindsResponse = z.infer<typeof AdminWordFindsResponseSchema>;
 
+export const AdminHardestWordItemSchema = z.object({
+  word: z.string(),
+  puzzles_appeared: z.number(),
+  total_finds: z.number(),
+  estimated_players: z.number(),
+  find_rate: z.number(),
+});
+export type AdminHardestWordItem = z.infer<typeof AdminHardestWordItemSchema>;
+
+export const AdminHardestWordsResponseSchema = z.object({
+  puzzles_analyzed: z.number(),
+  words: z.array(AdminHardestWordItemSchema),
+});
+export type AdminHardestWordsResponse = z.infer<typeof AdminHardestWordsResponseSchema>;
+
 export const AdminVariationsQuerySchema = z
   .object({
     slot: z.string().optional(),
@@ -253,5 +268,18 @@ export const AdminWordFindsQuerySchema = z
   .object({
     puzzle_number: z.string().optional(),
     display_number: z.string().optional(),
+  })
+  .optional();
+
+export const AdminHardestWordsQuerySchema = z
+  .object({
+    min_puzzles: optionalQueryInt(z.number().int().min(1).max(100)),
+    max_find_rate: z.preprocess((v) => {
+      if (v === '' || v === undefined) return undefined;
+      if (typeof v === 'string' && v.trim() === '') return undefined;
+      const n = Number(v);
+      return Number.isNaN(n) ? v : n;
+    }, z.number().min(0).max(1).optional()),
+    limit: optionalQueryInt(z.number().int().min(1).max(200)),
   })
   .optional();

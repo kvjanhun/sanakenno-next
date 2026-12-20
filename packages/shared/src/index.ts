@@ -14,6 +14,8 @@ export {
   AdminAchievementsQuerySchema,
   AdminFailedGuessesQuerySchema,
   AdminWordFindsQuerySchema,
+  AdminHardestWordsQuerySchema,
+  AdminHardestWordsResponseSchema,
   type AdminLoginPayload,
   type AdminChangePasswordPayload,
   type AdminPuzzleSavePayload,
@@ -33,6 +35,8 @@ export {
   type AdminAchievementsResponse,
   type AdminFailedGuessesResponse,
   type AdminWordFindsResponse,
+  type AdminHardestWordItem,
+  type AdminHardestWordsResponse,
 } from './schemas/admin.js';
 export { HealthResponseSchema, type HealthResponse } from './schemas/health.js';
 export {

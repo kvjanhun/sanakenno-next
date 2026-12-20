@@ -1,6 +1,12 @@
-import { getHelsinkiDateString, RANK_NAMES } from '@sanakenno/shared';
+import {
+  compareFinnishAlphabetically,
+  getHelsinkiDateString,
+  RANK_NAMES,
+  type AdminHardestWordsResponse,
+} from '@sanakenno/shared';
 import type { Kysely } from 'kysely';
 import type { Database } from '../../db/schema.js';
+import { parseComputedPuzzleData } from '../puzzle/wordlist.js';
 
 interface AchievementStatRow {
   rank: string;
@@ -210,4 +216,95 @@ export async function getWordFindRows(
     word: r.word,
     count: Number(r.count),
   }));
+}
+
+export interface HardestWordsOptions {
+  minPuzzles: number;
+  maxFindRate: number;
+  limit: number;
+}
+
+/**
+ * Compute cross-puzzle lowest-find-rate valid words across active puzzles
+ * that have at least 5 finds for their most-found word (MAX(count) >= 5).
+ */
+export async function getHardestWordsAcrossPuzzles(
+  db: Kysely<Database>,
+  options: HardestWordsOptions,
+): Promise<AdminHardestWordsResponse> {
+  const [findRows, activePuzzles] = await Promise.all([
+    db.selectFrom('word_finds').select(['puzzle_number', 'word', 'count']).execute(),
+    db.selectFrom('puzzles').select(['slot', 'computed_data']).where('is_active', '=', 1).execute(),
+  ]);
+
+  const findsBySlot = new Map<number, Map<string, number>>();
+  const maxBySlot = new Map<number, number>();
+
+  for (const row of findRows) {
+    const slot = Number(row.puzzle_number);
+    const count = Number(row.count);
+    let slotMap = findsBySlot.get(slot);
+    if (!slotMap) {
+      slotMap = new Map<string, number>();
+      findsBySlot.set(slot, slotMap);
+    }
+    slotMap.set(row.word, count);
+    const prevMax = maxBySlot.get(slot) ?? 0;
+    if (count > prevMax) {
+      maxBySlot.set(slot, count);
+    }
+  }
+
+  let puzzlesAnalyzed = 0;
+  const statsByWord = new Map<
+    string,
+    { puzzles_appeared: number; total_finds: number; estimated_players: number }
+  >();
+
+  for (const puzzle of activePuzzles) {
+    const slot = Number(puzzle.slot);
+    const puzMax = maxBySlot.get(slot) ?? 0;
+    if (puzMax < 5) continue;
+
+    const parsed = parseComputedPuzzleData(puzzle.computed_data);
+    if (!parsed) continue;
+
+    puzzlesAnalyzed += 1;
+    const slotFinds = findsBySlot.get(slot);
+
+    for (const word of parsed.words) {
+      let entry = statsByWord.get(word);
+      if (!entry) {
+        entry = { puzzles_appeared: 0, total_finds: 0, estimated_players: 0 };
+        statsByWord.set(word, entry);
+      }
+      entry.puzzles_appeared += 1;
+      entry.total_finds += slotFinds?.get(word) ?? 0;
+      entry.estimated_players += puzMax;
+    }
+  }
+
+  const words = Array.from(statsByWord.entries())
+    .map(([word, entry]) => ({
+      word,
+      puzzles_appeared: entry.puzzles_appeared,
+      total_finds: entry.total_finds,
+      estimated_players: entry.estimated_players,
+      find_rate: entry.estimated_players > 0 ? entry.total_finds / entry.estimated_players : 0,
+    }))
+    .filter(
+      (item) =>
+        item.puzzles_appeared >= options.minPuzzles && item.find_rate <= options.maxFindRate,
+    )
+    .sort((a, b) => {
+      if (a.find_rate !== b.find_rate) return a.find_rate - b.find_rate;
+      if (a.puzzles_appeared !== b.puzzles_appeared) return b.puzzles_appeared - a.puzzles_appeared;
+      return compareFinnishAlphabetically(a.word, b.word);
+    })
+    .slice(0, options.limit);
+
+  return {
+    puzzles_analyzed: puzzlesAnalyzed,
+    words,
+  };
 }
