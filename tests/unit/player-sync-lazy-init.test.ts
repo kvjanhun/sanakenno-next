@@ -207,4 +207,80 @@ describe('Lazy player initialization, token recovery & telemetry session_id (Spe
     expect(loadFromStorage(PLAYER_KEY_STORAGE_KEY)).toBeNull();
     expect(loadFromStorage(AUTH_TOKEN_STORAGE_KEY)).toBeNull();
   });
+
+  it('preserves PIN-paired session token (no player_key) on transient 503 from fetchPlayerMe', async () => {
+    saveToStorage(AUTH_TOKEN_STORAGE_KEY, 'pin-paired-session-tok');
+    saveToStorage(STATS_STORAGE_KEY, { records: [makeStatRecord({ puzzle_number: 3 })] });
+
+    vi.spyOn(clientModule, 'fetchPlayerMe').mockRejectedValueOnce(
+      Object.assign(new Error('Huoltokatko'), { status: 503 }),
+    );
+    const initSpy = vi.spyOn(clientModule, 'postPlayerAuthInit');
+
+    await useAuthStore.getState().initialize();
+
+    expect(initSpy).not.toHaveBeenCalled();
+    expect(loadFromStorage(AUTH_TOKEN_STORAGE_KEY)).toBe('pin-paired-session-tok');
+    expect(useAuthStore.getState().isLoading).toBe(false);
+  });
+
+  it('recovers via storedPlayerKey in ensurePlayerInitialized and awaits initial bulk-sync token swap for concurrent callers', async () => {
+    const existingKey = 'e'.repeat(64);
+    saveToStorage(PLAYER_KEY_STORAGE_KEY, existingKey);
+
+    const initSpy = vi.spyOn(clientModule, 'postPlayerAuthInit');
+    const transferSpy = vi.spyOn(clientModule, 'postPlayerTransferUse').mockResolvedValueOnce({
+      token: 'recovered-lazy-tok',
+      player_id: 77,
+      session_count: 1,
+      stats: { version: 1, records: [] },
+      puzzle_states: [],
+    });
+
+    const recoveredTok = await useAuthStore.getState().ensurePlayerInitialized();
+    expect(recoveredTok).toBe('recovered-lazy-tok');
+    expect(initSpy).not.toHaveBeenCalled();
+    expect(transferSpy).toHaveBeenCalledWith(expect.objectContaining({ token: existingKey }), null);
+    expect(useAuthStore.getState().playerId).toBe(77);
+
+    // Reset and verify concurrent callers receive the final swapped token after bulk transfer
+    window.localStorage.clear();
+    resetInFlightPlayerInit();
+    saveToStorage(STATS_STORAGE_KEY, { records: [makeStatRecord({ puzzle_number: 5 })] });
+
+    const freshKey = 'f'.repeat(64);
+    initSpy.mockResolvedValueOnce({
+      player_key: freshKey,
+      token: 'temp-initial-tok',
+      player_id: 88,
+    });
+    let resolveTransfer!: (value: {
+      token: string;
+      player_id: number;
+      session_count: number;
+      stats: { version: 1; records: StatsRecord[] };
+      puzzle_states: [];
+    }) => void;
+    transferSpy.mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveTransfer = resolve;
+      }),
+    );
+
+    const p1 = useAuthStore.getState().ensurePlayerInitialized();
+    const p2 = useAuthStore.getState().ensurePlayerInitialized();
+    await Promise.resolve();
+    resolveTransfer({
+      token: 'final-swapped-tok',
+      player_id: 88,
+      session_count: 1,
+      stats: { version: 1, records: [] },
+      puzzle_states: [],
+    });
+
+    const [t1, t2] = await Promise.all([p1, p2]);
+    expect(t1).toBe('final-swapped-tok');
+    expect(t2).toBe('final-swapped-tok');
+    expect(loadFromStorage(AUTH_TOKEN_STORAGE_KEY)).toBe('final-swapped-tok');
+  });
 });

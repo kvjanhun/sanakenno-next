@@ -34,6 +34,7 @@ describe('Web API Clients (client.ts & admin-client.ts)', () => {
           headers: { 'Content-Type': 'application/json' },
         }),
       )
+      .mockResolvedValueOnce(new Response('Unauthorized', { status: 401 }))
       .mockResolvedValueOnce(new Response('bad gateway', { status: 502 }))
       .mockResolvedValueOnce(
         new Response(JSON.stringify({ error: 'Palvelin hylkäsi' }), {
@@ -50,7 +51,9 @@ describe('Web API Clients (client.ts & admin-client.ts)', () => {
     );
     expect(firstHeaders.get('Authorization')).toBe('Bearer tok-abc');
 
+    // Explicit 401 returns null; transient 502 rejects so callers preserve valid sessions
     expect(await fetchPlayerMe('tok-abc')).toBeNull();
+    await expect(fetchPlayerMe('tok-abc')).rejects.toMatchObject({ status: 502 });
 
     const syncPayload = {
       puzzle_number: 1,
@@ -67,7 +70,7 @@ describe('Web API Clients (client.ts & admin-client.ts)', () => {
 
     await expect(postSyncProgress('tok-abc', syncPayload)).rejects.toThrow('Palvelin hylkäsi');
 
-    const syncInit = fetchSpy.mock.calls[2]?.[1] as RequestInit | undefined;
+    const syncInit = fetchSpy.mock.calls[3]?.[1] as RequestInit | undefined;
     expect(syncInit?.keepalive).toBe(true);
 
     // Non-JSON error body exercises readErrorMessage catch fallback

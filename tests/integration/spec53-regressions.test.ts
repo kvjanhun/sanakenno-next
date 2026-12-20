@@ -262,7 +262,8 @@ describe('Spec 53 regressions (elapsed_ms, session_id, in_rotation, migration 00
         ('active-t', 13, '333-444', '${futureIso}');
       INSERT INTO player_puzzle_states (player_id, puzzle_number, found_words, score, started_at, date, is_daily, played_at_date) VALUES
         (12, 1, '["kana"]', 1, ${sameDayStartMs}, '${sameDayHki}', 0, NULL),
-        (12, 2, '["kala"]', 1, ${sameDayStartMs}, '2026-11-01', 0, '2026-12-01');
+        (12, 2, '["kala"]', 1, ${sameDayStartMs}, '2026-11-01', 0, '2026-12-01'),
+        (12, 3, '["sana"]', 1, ${sameDayStartMs}, '${sameDayHki}', 0, '2027-03-01');
     `);
     raw.close();
 
@@ -317,6 +318,7 @@ describe('Spec 53 regressions (elapsed_ms, session_id, in_rotation, migration 00
       expect(states).toEqual([
         { puzzle_number: 1, is_daily: 1, played_at_date: sameDayHki },
         { puzzle_number: 2, is_daily: 0, played_at_date: '2026-12-01' },
+        { puzzle_number: 3, is_daily: 1, played_at_date: sameDayHki },
       ]);
     } finally {
       await migrated.destroy();

@@ -149,4 +149,70 @@ describe('scripts/dedup-cloned-players', () => {
     expect(canonicalStates[1]?.score).toBe(2);
     expect(canonicalStates[1]?.is_daily).toBe(1);
   });
+
+  it('never promotes 0-word hint-only rows to is_daily=1 and ranks mixed legacy/ISO session expiries chronologically', async () => {
+    const db = await createDb(':memory:');
+    cleanups.push(() => db.destroy());
+
+    const pLegacySpace = await db
+      .insertInto('players')
+      .values({ player_key_hash: 'hash-space-later' })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+    const pIsoEarlier = await db
+      .insertInto('players')
+      .values({ player_key_hash: 'hash-iso-earlier' })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+
+    // Same date: space-formatted 23:59:59 is chronologically LATER than ISO 00:00:00Z
+    await db
+      .insertInto('player_sessions')
+      .values([
+        { id: 'sess-space', player_id: pLegacySpace.id, expires_at: '2099-07-01 23:59:59' },
+        { id: 'sess-iso', player_id: pIsoEarlier.id, expires_at: '2099-07-01T00:00:00.000Z' },
+      ])
+      .execute();
+
+    const hintOnlyStart = Date.parse('2026-12-01T10:00:00Z');
+    await db
+      .insertInto('player_puzzle_states')
+      .values([
+        {
+          player_id: pLegacySpace.id,
+          puzzle_number: 9,
+          found_words: '[]',
+          score: 0,
+          hints_unlocked: '["tier1"]',
+          started_at: hintOnlyStart,
+          date: '2026-12-01',
+          max_score: 100,
+          is_daily: 0,
+        },
+        {
+          player_id: pIsoEarlier.id,
+          puzzle_number: 9,
+          found_words: '[]',
+          score: 0,
+          hints_unlocked: '["tier1"]',
+          started_at: hintOnlyStart,
+          date: '2026-12-01',
+          max_score: 100,
+          is_daily: 0,
+        },
+      ])
+      .execute();
+
+    const report = await runDeduplication(db, { apply: true });
+    expect(report.clusters[0]?.canonicalPlayerId).toBe(pLegacySpace.id);
+
+    const merged = await db
+      .selectFrom('player_puzzle_states')
+      .select(['is_daily', 'found_words'])
+      .where('player_id', '=', pLegacySpace.id)
+      .where('puzzle_number', '=', 9)
+      .executeTakeFirstOrThrow();
+    expect(merged.found_words).toBe('[]');
+    expect(merged.is_daily).toBe(0);
+  });
 });

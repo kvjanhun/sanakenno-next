@@ -30,6 +30,7 @@ import { registerPreferenceSyncCallback } from '../theme/preference-sync.js';
 import {
   clearStoredAuthCredentials,
   createOrGetPlayerIdentity,
+  hasInFlightPlayerInit,
   hasLocalProgress,
   persistLinkedFlag,
   recoverSessionWithPlayerKey,
@@ -193,16 +194,22 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   initPlayer: async () => {
     set({ isLoading: true, error: null });
     try {
-      await createOrGetPlayerIdentity((identity) => {
-        set({
-          isLoggedIn: true,
-          playerId: identity.playerId,
-          playerKey: identity.playerKey,
-          sessionCount: identity.sessionCount,
-          isLinked: identity.isLinked,
-          isLoading: false,
-        });
-      });
+      await createOrGetPlayerIdentity(
+        (identity, changed) => {
+          set({
+            isLoggedIn: true,
+            playerId: identity.playerId,
+            playerKey: identity.playerKey,
+            sessionCount: identity.sessionCount,
+            isLinked: identity.isLinked,
+            isLoading: false,
+          });
+          if (changed && typeof window !== 'undefined') {
+            window.dispatchEvent(new CustomEvent('sanakenno:sync-reload'));
+          }
+        },
+        () => void get().syncPreferences(),
+      );
       set({ isLoading: false });
     } catch (err: unknown) {
       set({
@@ -213,8 +220,10 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
 
   ensurePlayerInitialized: async () => {
-    const existingToken = loadStoredToken(AUTH_TOKEN_STORAGE_KEY);
-    if (existingToken) return existingToken;
+    if (!hasInFlightPlayerInit()) {
+      const existingToken = loadStoredToken(AUTH_TOKEN_STORAGE_KEY);
+      if (existingToken) return existingToken;
+    }
     await get().initPlayer();
     return loadStoredToken(AUTH_TOKEN_STORAGE_KEY);
   },

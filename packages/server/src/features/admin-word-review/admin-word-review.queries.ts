@@ -130,6 +130,18 @@ export async function isWordBlocked(db: Kysely<Database>, word: string): Promise
   return row !== undefined;
 }
 
+export async function getWordDecision(
+  db: Kysely<Database>,
+  word: string,
+): Promise<WordDecision | null> {
+  const row = await db
+    .selectFrom('word_decisions')
+    .select('decision')
+    .where('word', '=', word)
+    .executeTakeFirst();
+  return row?.decision ?? null;
+}
+
 export async function upsertWordDecision(
   db: Kysely<Database>,
   word: string,

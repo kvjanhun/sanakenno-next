@@ -290,8 +290,7 @@ export async function repairIsDailyFromStartedAtAsync(db: Kysely<Database>): Pro
     const chunk = toFix.slice(i, i + CHUNK_SIZE);
     await Promise.all(
       chunk.map((row) => {
-        const shouldNormalizePlayedAt =
-          row.played_at_date === null || (row.date !== null && row.played_at_date < row.date);
+        const shouldNormalizePlayedAt = row.date !== null && row.played_at_date !== row.date;
         return runSingleWriteWithRetry(() =>
           db
             .updateTable('player_puzzle_states')

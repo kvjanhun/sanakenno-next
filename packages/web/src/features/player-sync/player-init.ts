@@ -92,30 +92,47 @@ export async function recoverSessionWithPlayerKey(
 
 let inFlightInitPromise: Promise<PlayerSessionIdentity | null> | null = null;
 
+export function hasInFlightPlayerInit(): boolean {
+  return inFlightInitPromise !== null;
+}
+
 export function resetInFlightPlayerInit(): void {
   inFlightInitPromise = null;
 }
 
 /**
- * Lazily mint a new player identity on the server, deduplicated across concurrent callers.
- * Reuses an already-stored valid token without creating another `players` row.
+ * Lazily establish a player identity on the server, deduplicated across concurrent callers.
+ * Recovers via `storedPlayerKey` before minting a new player so transient offline/5xx failures
+ * never clone an existing player, and persists the final token only after any initial bulk sync.
  */
 export async function createOrGetPlayerIdentity(
-  onRecovered: (identity: PlayerSessionIdentity) => void,
+  onRecovered: (identity: PlayerSessionIdentity, changed?: boolean) => void,
+  onPushPreferences: () => void = () => undefined,
 ): Promise<PlayerSessionIdentity | null> {
+  if (inFlightInitPromise) {
+    return inFlightInitPromise;
+  }
+
   const existingToken = loadStoredToken(AUTH_TOKEN_STORAGE_KEY);
   if (existingToken) {
     return null;
   }
 
-  if (inFlightInitPromise) {
-    return inFlightInitPromise;
-  }
-
   inFlightInitPromise = (async () => {
+    const storedPlayerKey = loadStoredToken(PLAYER_KEY_STORAGE_KEY);
+    if (storedPlayerKey) {
+      const recovery = await recoverSessionWithPlayerKey(storedPlayerKey, onPushPreferences);
+      if (recovery.status === 'recovered') {
+        onRecovered(recovery.identity, recovery.changed);
+        return recovery.identity;
+      }
+      if (recovery.status === 'transient_error') {
+        return null;
+      }
+      clearStoredAuthCredentials();
+    }
+
     const { player_key, token, player_id } = await postPlayerAuthInit();
-    saveToStorage(AUTH_TOKEN_STORAGE_KEY, token);
-    saveToStorage(PLAYER_KEY_STORAGE_KEY, player_key);
 
     let activeToken = token;
     const local = gatherLocalData();
@@ -130,9 +147,11 @@ export async function createOrGetPlayerIdentity(
       ).catch(() => undefined);
       if (res?.token) {
         activeToken = res.token;
-        saveToStorage(AUTH_TOKEN_STORAGE_KEY, res.token);
       }
     }
+
+    saveToStorage(AUTH_TOKEN_STORAGE_KEY, activeToken);
+    saveToStorage(PLAYER_KEY_STORAGE_KEY, player_key);
 
     const identity: PlayerSessionIdentity = {
       token: activeToken,
@@ -141,7 +160,7 @@ export async function createOrGetPlayerIdentity(
       sessionCount: 1,
       isLinked: false,
     };
-    onRecovered(identity);
+    onRecovered(identity, false);
     return identity;
   })().finally(() => {
     inFlightInitPromise = null;

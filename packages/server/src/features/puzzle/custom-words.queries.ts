@@ -1,4 +1,4 @@
-import { sql, type Kysely } from 'kysely';
+import type { Kysely } from 'kysely';
 import type { Database } from '../../db/schema.js';
 
 /**
@@ -11,22 +11,24 @@ export async function getBlockedWords(db: Kysely<Database>): Promise<string[]> {
 
 /**
  * Return all admin-accepted custom words from `word_decisions`.
- * Gracefully returns `[]` if the table has not been migrated yet.
+ * Executes in a single round-trip and gracefully returns `[]` if the table has not been migrated yet.
  */
 export async function getAcceptedCustomWords(db: Kysely<Database>): Promise<string[]> {
-  const exists = await sql<{ name: string }>`
-    SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'word_decisions'
-  `.execute(db);
-  if (exists.rows.length === 0) return [];
+  try {
+    const rows = await db
+      .selectFrom('word_decisions')
+      .select('word')
+      .where('decision', '=', 'accepted')
+      .orderBy('word', 'asc')
+      .execute();
 
-  const rows = await db
-    .selectFrom('word_decisions')
-    .select('word')
-    .where('decision', '=', 'accepted')
-    .orderBy('word', 'asc')
-    .execute();
-
-  return rows.map((r) => r.word);
+    return rows.map((r) => r.word);
+  } catch (err: unknown) {
+    if (err instanceof Error && /no such table:.*word_decisions/i.test(err.message)) {
+      return [];
+    }
+    throw err;
+  }
 }
 
 /**

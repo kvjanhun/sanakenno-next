@@ -109,7 +109,7 @@ export function HintPanels({
         </div>
 
         {hintNudgeVisible && (
-          <div className="flex justify-end pt-1 relative z-20">
+          <div className="flex justify-end pt-1 relative z-10">
             <div
               role="status"
               aria-live="polite"

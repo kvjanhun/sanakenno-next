@@ -239,7 +239,8 @@ export function ArchiveModal({
               >
                 <span className="truncate">
                   Pelattu {archiveProgress.playedCount} / {archiveProgress.totalCount} ·{' '}
-                  {archiveProgress.fullBoardCount} täyttä kennoa
+                  {archiveProgress.fullBoardCount}{' '}
+                  {archiveProgress.fullBoardCount === 1 ? 'täysi kenno' : 'täyttä kennoa'}
                 </span>
                 {archiveProgress.nextUnplayed && (
                   <button

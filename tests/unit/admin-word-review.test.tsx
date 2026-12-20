@@ -151,4 +151,15 @@ describe('WordReview admin queue UI', () => {
       expect(screen.getByText('Ei enää tarkistettavia sanoja jonossa.')).toBeInTheDocument();
     });
   });
+
+  it('surfaces decisionsQuery errors instead of silently rendering empty decisions', async () => {
+    mockGetNext.mockResolvedValue({ candidate: null, remaining_count: 0 });
+    mockGetDecisions.mockRejectedValueOnce(new Error('Päätösten lataus epäonnistui'));
+
+    renderWithQuery(<WordReview csrfToken="test-csrf-token" />);
+
+    await waitFor(() => {
+      expect(screen.getByText('Päätösten lataus epäonnistui')).toBeInTheDocument();
+    });
+  });
 });

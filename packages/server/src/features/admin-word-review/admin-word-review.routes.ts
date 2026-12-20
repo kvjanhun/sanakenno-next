@@ -27,6 +27,7 @@ import {
 import {
   deleteWordDecision,
   getNextWordReviewCandidate,
+  getWordDecision,
   isWordBlocked,
   listWordDecisions,
   upsertWordDecision,
@@ -89,7 +90,8 @@ export function createAdminWordReviewRoutes(db: Kysely<Database>) {
         }
 
         const adminUser = c.get('admin');
-        await runImmediateTransactionWithRetry(db, async (trx) => {
+        const previousDecision = await runImmediateTransactionWithRetry(db, async (trx) => {
+          const prev = await getWordDecision(trx, word);
           await upsertWordDecision(trx, word, parsed.decision);
           await insertAdminLog(
             trx,
@@ -97,10 +99,11 @@ export function createAdminWordReviewRoutes(db: Kysely<Database>) {
             parsed.decision === 'accepted' ? 'word_accept' : 'word_reject',
             `word=${word}`,
           );
+          return prev;
         });
 
         let affectedPuzzles = 0;
-        if (parsed.decision === 'accepted') {
+        if (parsed.decision === 'accepted' || previousDecision === 'accepted') {
           affectedPuzzles = await recomputeActivePuzzlesAffectedByWordsAsync(db, [word]);
         }
 

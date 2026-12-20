@@ -258,5 +258,34 @@ describe('Admin Word Review Queue & Custom Words (Kysely + Hono integration)', (
       .executeTakeFirstOrThrow();
     const parsedAfterDelete = JSON.parse(rowAfterDelete.computed_data!) as { words: string[] };
     expect(parsedAfterDelete.words).not.toContain('alasi');
+
+    // Re-accept 'alasi' and then flip it directly to 'rejected' via POST -> must recompute and remove it
+    const reAcceptRes = await harness.app.request('/api/admin/word-review', {
+      method: 'POST',
+      headers: { ...adminHeaders(), 'Content-Type': 'application/json' },
+      body: JSON.stringify({ word: 'alasi', decision: 'accepted' }),
+    });
+    expect(reAcceptRes.status).toBe(200);
+
+    const flipRejectRes = await harness.app.request('/api/admin/word-review', {
+      method: 'POST',
+      headers: { ...adminHeaders(), 'Content-Type': 'application/json' },
+      body: JSON.stringify({ word: 'alasi', decision: 'rejected' }),
+    });
+    expect(flipRejectRes.status).toBe(200);
+    const flipBody = (await flipRejectRes.json()) as {
+      decision: string;
+      affected_puzzles: number;
+    };
+    expect(flipBody.decision).toBe('rejected');
+    expect(flipBody.affected_puzzles).toBe(1);
+
+    const rowAfterFlip = await harness.db
+      .selectFrom('puzzles')
+      .select(['computed_data'])
+      .where('slot', '=', 1)
+      .executeTakeFirstOrThrow();
+    const parsedAfterFlip = JSON.parse(rowAfterFlip.computed_data!) as { words: string[] };
+    expect(parsedAfterFlip.words).not.toContain('alasi');
   });
 });

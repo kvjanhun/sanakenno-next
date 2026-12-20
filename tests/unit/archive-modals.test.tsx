@@ -339,7 +339,7 @@ describe('ArchiveModal and PuzzleWordsModal', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByText('Pelattu 1 / 5 · 1 täyttä kennoa')).toBeInTheDocument();
+      expect(screen.getByText('Pelattu 1 / 5 · 1 täysi kenno')).toBeInTheDocument();
     });
     // Today (word_count 18) displays Lyhyt
     expect(screen.getByText('· Lyhyt')).toBeInTheDocument();

@@ -145,35 +145,39 @@ function mergeTwoStates(base: StateRowData, incoming: StateRowData): StateRowDat
         ? Math.max(base.score_before_hints, incoming.score_before_hints)
         : (base.score_before_hints ?? incoming.score_before_hints);
   const startedSameDay =
-    startedAt > 0 && date !== null && getHelsinkiDateString(new Date(startedAt)) === date;
+    words.size > 0 &&
+    startedAt > 0 &&
+    date !== null &&
+    getHelsinkiDateString(new Date(startedAt)) === date;
   const isDaily =
-    startedSameDay ||
-    mergeIsDaily(
-      {
-        puzzle_number: base.puzzle_number,
-        date: base.date ?? '',
-        best_rank: '',
-        best_score: base.score,
-        max_score: base.max_score,
-        words_found: parseJsonArray(base.found_words).length,
-        hints_used: parseJsonArray(base.hints_unlocked).length,
-        elapsed_ms: base.elapsed_ms,
-        is_daily: Boolean(base.is_daily),
-        played_at_date: base.played_at_date ?? undefined,
-      },
-      {
-        puzzle_number: incoming.puzzle_number,
-        date: incoming.date ?? '',
-        best_rank: '',
-        best_score: incoming.score,
-        max_score: incoming.max_score,
-        words_found: parseJsonArray(incoming.found_words).length,
-        hints_used: parseJsonArray(incoming.hints_unlocked).length,
-        elapsed_ms: incoming.elapsed_ms,
-        is_daily: Boolean(incoming.is_daily),
-        played_at_date: incoming.played_at_date ?? undefined,
-      },
-    );
+    words.size > 0 &&
+    (startedSameDay ||
+      mergeIsDaily(
+        {
+          puzzle_number: base.puzzle_number,
+          date: base.date ?? '',
+          best_rank: '',
+          best_score: base.score,
+          max_score: base.max_score,
+          words_found: parseJsonArray(base.found_words).length,
+          hints_used: parseJsonArray(base.hints_unlocked).length,
+          elapsed_ms: base.elapsed_ms,
+          is_daily: Boolean(base.is_daily),
+          played_at_date: base.played_at_date ?? undefined,
+        },
+        {
+          puzzle_number: incoming.puzzle_number,
+          date: incoming.date ?? '',
+          best_rank: '',
+          best_score: incoming.score,
+          max_score: incoming.max_score,
+          words_found: parseJsonArray(incoming.found_words).length,
+          hints_used: parseJsonArray(incoming.hints_unlocked).length,
+          elapsed_ms: incoming.elapsed_ms,
+          is_daily: Boolean(incoming.is_daily),
+          played_at_date: incoming.played_at_date ?? undefined,
+        },
+      ));
 
   const baseFrozen = parseFrozenStats(base.frozen_stats_json);
   const incFrozen = parseFrozenStats(incoming.frozen_stats_json);
@@ -231,16 +235,17 @@ export async function runDeduplication(
 
   const rawClusters = findClonedPlayerClusters(rawFingerprints);
   const activeSessionCountByPid = new Map<number, number>();
-  const latestExpiryByPid = new Map<number, string>();
+  const latestExpiryMsByPid = new Map<number, number>();
   const nowMs = Date.now();
 
   for (const s of sessionRows) {
     const pid = Number(s.player_id);
     const iso = s.expires_at.includes('T') ? s.expires_at : `${s.expires_at.replace(' ', 'T')}Z`;
-    if (Date.parse(iso) > nowMs) {
+    const expiresMs = Date.parse(iso);
+    if (Number.isFinite(expiresMs) && expiresMs > nowMs) {
       activeSessionCountByPid.set(pid, (activeSessionCountByPid.get(pid) ?? 0) + 1);
-      const prev = latestExpiryByPid.get(pid) ?? '';
-      if (s.expires_at > prev) latestExpiryByPid.set(pid, s.expires_at);
+      const prev = latestExpiryMsByPid.get(pid) ?? 0;
+      if (expiresMs > prev) latestExpiryMsByPid.set(pid, expiresMs);
     }
   }
 
@@ -282,9 +287,8 @@ export async function runDeduplication(
       const sessDiff =
         (activeSessionCountByPid.get(b) ?? 0) - (activeSessionCountByPid.get(a) ?? 0);
       if (sessDiff !== 0) return sessDiff;
-      const expA = latestExpiryByPid.get(a) ?? '';
-      const expB = latestExpiryByPid.get(b) ?? '';
-      if (expA !== expB) return expB.localeCompare(expA);
+      const expDiff = (latestExpiryMsByPid.get(b) ?? 0) - (latestExpiryMsByPid.get(a) ?? 0);
+      if (expDiff !== 0) return expDiff;
       const countDiff = (statesByPid.get(b)?.length ?? 0) - (statesByPid.get(a)?.length ?? 0);
       if (countDiff !== 0) return countDiff;
       return b - a;

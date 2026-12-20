@@ -65,9 +65,10 @@ async function assertOk(res: Response, fallback: string): Promise<void> {
 }
 
 export async function fetchPlayerMe(token: string): Promise<PlayerMeResponse | null> {
-  return unwrapOptionalJson<PlayerMeResponse>(
-    await apiClient.api.player.me.$get({}, { headers: authHeaders(token) }),
-  );
+  const res: Response = await apiClient.api.player.me.$get({}, { headers: authHeaders(token) });
+  if (res.status === 401) return null;
+  if (!res.ok) throw await createApiError(res, 'Istunnon tarkistus epäonnistui');
+  return (await res.json()) as PlayerMeResponse;
 }
 
 export async function fetchPlayerSync(token: string): Promise<SyncPayload | null> {

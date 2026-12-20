@@ -105,7 +105,11 @@ export function WordReview({ csrfToken }: WordReviewProps): React.JSX.Element {
       ? nextQuery.error.message
       : nextQuery.error
         ? 'Sanatarkistuksen haku epäonnistui'
-        : null);
+        : decisionsQuery.error instanceof Error
+          ? decisionsQuery.error.message
+          : decisionsQuery.error
+            ? 'Päätösten haku epäonnistui'
+            : null);
 
   const handleSkip = () => {
     if (!candidate) return;
