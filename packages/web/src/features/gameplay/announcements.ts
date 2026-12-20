@@ -48,6 +48,7 @@ export { getTierToken };
 declare global {
   interface Window {
     sanakennoAnnounce?: (type?: string, ...args: unknown[]) => AnnouncementInput;
+    sanakennoShowHintNudge?: () => void;
   }
 }
 

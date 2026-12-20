@@ -1,10 +1,13 @@
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  deriveHintData,
   isLikelyInflectedGuess,
   wordCountDifficultyLabel,
   type PuzzleResponse,
 } from '../../packages/shared/src/index.js';
 import { hashWord } from '../../packages/web/src/features/gameplay/hash.js';
+import { HintPanels } from '../../packages/web/src/features/gameplay/HintPanels.js';
 import { useGameStore } from '../../packages/web/src/features/gameplay/useGameStore.js';
 import { useUiStore } from '../../packages/web/src/features/gameplay/useUiStore.js';
 
@@ -90,7 +93,7 @@ describe('Spec 55 inflection heuristic & difficulty band labels', () => {
   });
 });
 
-describe('Spec 55 gameplay inflection feedback & hint discovery nudge', () => {
+describe('Spec 55 gameplay inflection feedback & hint discovery pop-up bubble', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     window.localStorage.clear();
@@ -122,68 +125,121 @@ describe('Spec 55 gameplay inflection feedback & hint discovery nudge', () => {
     expect(mockPostFailedGuess).toHaveBeenCalledTimes(2);
   });
 
-  it('surfaces the one-time hint nudge after 3 consecutive failures when eligible and resets on valid word or puzzle switch', async () => {
+  it('shows the one-time hint nudge bubble immediately on 3rd consecutive failure without touching MessageBar', async () => {
     const puzzle = await buildSamplePuzzle(7);
     await useGameStore.getState().loadPuzzle(puzzle);
 
-    // Eligible requires >= 1 found word, 0 hints unlocked, score < 40% (max 25 -> < 10)
+    // Eligible requires >= 1 found word, hintsHidden, 0 hints unlocked, score < 40% (max 25 -> < 10)
     await typeAndSubmit('kana');
     expect(useGameStore.getState().score).toBe(1);
 
     await typeAndSubmit('kaaa');
     await typeAndSubmit('kaee');
     expect(useUiStore.getState().hintNudgeShown).toBe(false);
+    expect(useUiStore.getState().hintNudgeVisible).toBe(false);
 
     await typeAndSubmit('kaii');
     expect(useUiStore.getState().hintNudgeShown).toBe(true);
+    expect(useUiStore.getState().hintNudgeVisible).toBe(true);
     expect(useUiStore.getState().message).toBe('Ei sanakirjassa');
-
-    // After the rejection toast expires, the gentle nudge appears without opening hints
-    vi.advanceTimersByTime(2000);
-    expect(useUiStore.getState().message).toBe('Jumissa? Kokeile Avut-valikkoa!');
     expect(useGameStore.getState().hintsUnlocked.size).toBe(0);
     expect(useUiStore.getState().hintsHidden).toBe(true);
 
-    // Subsequent failures do not re-trigger the nudge in the same puzzle
-    await typeAndSubmit('kall');
+    // MessageBar timer clears rejection message without touching the bubble
     vi.advanceTimersByTime(2000);
     expect(useUiStore.getState().message).toBe('');
+    expect(useUiStore.getState().hintNudgeVisible).toBe(true);
 
-    // Accepting a valid word resets the counter and flag
+    // Accepting a valid word hides the bubble and resets streak, but keeps hintNudgeShown true for this puzzle
     await typeAndSubmit('kala');
     expect(useUiStore.getState().consecutiveFailedGuesses).toBe(0);
-    expect(useUiStore.getState().hintNudgeShown).toBe(false);
+    expect(useUiStore.getState().hintNudgeVisible).toBe(false);
+    expect(useUiStore.getState().hintNudgeShown).toBe(true);
 
-    // Switching puzzle also resets nudge state
-    await typeAndSubmit('kaaa');
-    await useGameStore.getState().loadPuzzle(await buildSamplePuzzle(8));
-    expect(useUiStore.getState().consecutiveFailedGuesses).toBe(0);
-    expect(useUiStore.getState().hintNudgeShown).toBe(false);
-  });
-
-  it('never fires the hint nudge when hints are already unlocked or score >= 40%', async () => {
-    const puzzle = await buildSamplePuzzle(9);
-    await useGameStore.getState().loadPuzzle(puzzle);
-
-    await typeAndSubmit('kana');
-    useGameStore.getState().unlockHint('pangrams');
-
+    // Does not re-trigger in the same puzzle
     await typeAndSubmit('kaaa');
     await typeAndSubmit('kaee');
     await typeAndSubmit('kaii');
-    expect(useUiStore.getState().hintNudgeShown).toBe(false);
-    vi.advanceTimersByTime(2000);
-    expect(useUiStore.getState().message).toBe('');
+    expect(useUiStore.getState().hintNudgeVisible).toBe(false);
 
-    // Now test score >= 40% with no hints unlocked
+    // Switching puzzle resets both flags
+    await useGameStore.getState().loadPuzzle(await buildSamplePuzzle(8));
+    expect(useUiStore.getState().consecutiveFailedGuesses).toBe(0);
+    expect(useUiStore.getState().hintNudgeShown).toBe(false);
+    expect(useUiStore.getState().hintNudgeVisible).toBe(false);
+  });
+
+  it('never fires when foundWords is empty, hints deck is open, hints unlocked, or score >= 40%', async () => {
+    // 0 found words
+    await useGameStore.getState().loadPuzzle(await buildSamplePuzzle(6));
+    await typeAndSubmit('kaaa');
+    await typeAndSubmit('kaee');
+    await typeAndSubmit('kaii');
+    expect(useUiStore.getState().hintNudgeVisible).toBe(false);
+    expect(useUiStore.getState().hintNudgeShown).toBe(false);
+
+    // Hints deck already open
+    await useGameStore.getState().loadPuzzle(await buildSamplePuzzle(8));
+    await typeAndSubmit('kana');
+    useUiStore.getState().setHintsHidden(false);
+    await typeAndSubmit('kaaa');
+    await typeAndSubmit('kaee');
+    await typeAndSubmit('kaii');
+    expect(useUiStore.getState().hintNudgeVisible).toBe(false);
+
+    // Hints already unlocked
+    await useGameStore.getState().loadPuzzle(await buildSamplePuzzle(9));
+    await typeAndSubmit('kana');
+    useGameStore.getState().unlockHint('pangrams');
+    await typeAndSubmit('kaaa');
+    await typeAndSubmit('kaee');
+    await typeAndSubmit('kaii');
+    expect(useUiStore.getState().hintNudgeVisible).toBe(false);
+
+    // Score >= 40% with no hints unlocked
     await useGameStore.getState().loadPuzzle(await buildSamplePuzzle(10));
     await typeAndSubmit('kansallinen'); // 18 / 25 >= 40%
     expect(useGameStore.getState().score).toBe(18);
     expect(useGameStore.getState().hintsUnlocked.size).toBe(0);
-
     await typeAndSubmit('kaaa');
     await typeAndSubmit('kaee');
     await typeAndSubmit('kaii');
-    expect(useUiStore.getState().hintNudgeShown).toBe(false);
+    expect(useUiStore.getState().hintNudgeVisible).toBe(false);
+  });
+
+  it('renders HintPanels pop-up bubble, opens hints without unlocking on CTA, and dismisses cleanly', () => {
+    const onUnlock = vi.fn();
+    const hintData = deriveHintData(
+      {
+        word_count: 4,
+        pangram_count: 1,
+        by_letter: { k: 3, l: 1 },
+        by_length: { '4': 2, '6': 1, '11': 1 },
+        by_pair: { ka: 3, la: 1 },
+      },
+      new Set(['kana']),
+      new Set(['a', 'e', 'i', 'k', 'l', 'n', 's']),
+    );
+
+    useUiStore.setState({ hintsHidden: true, hintNudgeVisible: true, hintNudgeShown: true });
+    render(<HintPanels hintsUnlocked={new Set()} onUnlock={onUnlock} hintData={hintData} />);
+
+    expect(screen.getByTestId('hint-nudge-bubble')).toBeInTheDocument();
+    expect(screen.getByText('Jumissa?')).toBeInTheDocument();
+
+    // Dismiss button hides bubble without opening hints or unlocking anything
+    fireEvent.click(screen.getByRole('button', { name: 'Sulje vinkki' }));
+    expect(useUiStore.getState().hintNudgeVisible).toBe(false);
+    expect(useUiStore.getState().hintsHidden).toBe(true);
+    expect(onUnlock).not.toHaveBeenCalled();
+
+    // Re-show and click CTA -> opens hints deck without forfeiting unassisted milestones
+    act(() => {
+      useUiStore.getState().showHintNudge();
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Avaa avut' }));
+    expect(useUiStore.getState().hintsHidden).toBe(false);
+    expect(useUiStore.getState().hintNudgeVisible).toBe(false);
+    expect(onUnlock).not.toHaveBeenCalled();
   });
 });

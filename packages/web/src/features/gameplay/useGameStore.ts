@@ -71,11 +71,7 @@ function fisherYatesShuffle<T>(arr: readonly T[]): T[] {
   return a;
 }
 
-function rejectWord(
-  msg: string,
-  resubmittedWord: string | null = null,
-  afterClear?: () => void,
-): void {
+function rejectWord(msg: string, resubmittedWord: string | null = null): void {
   const ui = useUiStore.getState();
   ui.triggerWordShake(resubmittedWord);
   ui.showToast(msg, 'error', 2000, '', 'ok', () => {
@@ -83,7 +79,6 @@ function rejectWord(
       useUiStore.getState().clearWordRejection();
       useGameStore.setState({ currentWord: '' });
     }
-    afterClear?.();
   });
 }
 
@@ -199,21 +194,14 @@ export const useGameStore = create<GameState>()((set, get) => ({
       const shouldNudge =
         fails === 3 &&
         !ui.hintNudgeShown &&
+        ui.hintsHidden &&
         fresh.foundWords.size >= 1 &&
         visibleHintsUnlocked.length === 0 &&
         fresh.score * 100 < 40 * fresh.puzzle.max_score;
       if (shouldNudge) {
-        ui.markHintNudgeShown();
+        ui.showHintNudge();
       }
-      return rejectWord(
-        msg,
-        null,
-        shouldNudge
-          ? () => {
-              useUiStore.getState().showToast('Jumissa? Kokeile Avut-valikkoa!', 'ok', 3500);
-            }
-          : undefined,
-      );
+      return rejectWord(msg);
     }
 
     const freshValidLetters = fresh.allLetters();
@@ -228,7 +216,7 @@ export const useGameStore = create<GameState>()((set, get) => ({
       visibleHintsUnlocked.length === 0 ? newScore : (fresh.scoreBeforeHints ?? 0);
 
     useUiStore.getState().clearWordRejection();
-    useUiStore.getState().resetGuessNudge();
+    useUiStore.getState().resetFailedGuessStreak();
     set({ foundWords: newFoundWords, score: newScore, currentWord: '' });
     get().saveState();
 

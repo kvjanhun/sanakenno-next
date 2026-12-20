@@ -40,10 +40,13 @@ export interface UiState {
   hintsHidden: boolean;
   consecutiveFailedGuesses: number;
   hintNudgeShown: boolean;
+  hintNudgeVisible: boolean;
 
   setHintsHidden: (hidden: boolean) => void;
   recordFailedGuess: () => number;
-  markHintNudgeShown: () => void;
+  showHintNudge: () => void;
+  dismissHintNudge: () => void;
+  resetFailedGuessStreak: () => void;
   resetGuessNudge: () => void;
   showToast: (
     msg: string,
@@ -121,9 +124,13 @@ export const useUiStore = create<UiState>()((set, get) => ({
   hintsHidden: true,
   consecutiveFailedGuesses: 0,
   hintNudgeShown: false,
+  hintNudgeVisible: false,
 
   setHintsHidden: (hintsHidden) => {
-    set({ hintsHidden });
+    set({
+      hintsHidden,
+      ...(hintsHidden ? {} : { hintNudgeVisible: false }),
+    });
   },
 
   recordFailedGuess: () => {
@@ -132,12 +139,20 @@ export const useUiStore = create<UiState>()((set, get) => ({
     return next;
   },
 
-  markHintNudgeShown: () => {
-    set({ hintNudgeShown: true });
+  showHintNudge: () => {
+    set({ hintNudgeVisible: true, hintNudgeShown: true });
+  },
+
+  dismissHintNudge: () => {
+    set({ hintNudgeVisible: false });
+  },
+
+  resetFailedGuessStreak: () => {
+    set({ consecutiveFailedGuesses: 0, hintNudgeVisible: false });
   },
 
   resetGuessNudge: () => {
-    set({ consecutiveFailedGuesses: 0, hintNudgeShown: false });
+    set({ consecutiveFailedGuesses: 0, hintNudgeShown: false, hintNudgeVisible: false });
   },
 
   showToast: (
@@ -306,6 +321,7 @@ export const useUiStore = create<UiState>()((set, get) => ({
       hintsHidden: true,
       consecutiveFailedGuesses: 0,
       hintNudgeShown: false,
+      hintNudgeVisible: false,
     });
   },
 }));

@@ -47,6 +47,7 @@ export const SCREENSHOT_TARGETS: readonly ScreenshotTarget[] = [
   desk('desktop-sync', 'view-sync'),
   desk('desktop-rules', 'view-rules'),
   desk('desktop-announcement-achievement', 'view-announcement-achievement'),
+  desk('desktop-hint-nudge', 'view-hint-nudge'),
   mob('mobile'),
   mob('mobile-light', 'theme-light'),
   mob('mobile-hints-locked', 'view-hints-locked'),
@@ -73,6 +74,8 @@ export const SCREENSHOT_TARGETS: readonly ScreenshotTarget[] = [
   mob('mobile-announcement-letter', 'view-announcement-letter'),
   mob('mobile-announcement-milestone', 'view-announcement-milestone'),
   mob('mobile-announcement-achievement-light', 'view-announcement-achievement-light'),
+  mob('mobile-hint-nudge', 'view-hint-nudge'),
+  mob('mobile-hint-nudge-light', 'view-hint-nudge-light'),
 ];
 
 export function selectScreenshotTargets(rawArgs: readonly string[] = []): ScreenshotTarget[] {
@@ -283,6 +286,12 @@ export function buildTargetActionSteps(action?: string): TargetEvalStep[] {
       })()`,
       awaitPromise: true,
       delayAfterMs: 400,
+    });
+  } else if (action.startsWith('view-hint-nudge')) {
+    steps.push({
+      expression: `window.sanakennoShowHintNudge?.()`,
+      awaitPromise: false,
+      delayAfterMs: 350,
     });
   } else if (action.startsWith('view-announcement')) {
     const cmds: Record<string, string> = {

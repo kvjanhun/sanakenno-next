@@ -111,6 +111,8 @@ export function GameplayView(): React.JSX.Element {
     const ui = useUiStore.getState();
     if (ui.showRanks) {
       ui.setShowRanks(false);
+    } else if (ui.hintNudgeVisible) {
+      ui.dismissHintNudge();
     }
   }, []);
 
