@@ -12,7 +12,7 @@ import {
 import { ArchiveModal } from '../../packages/web/src/features/modals/ArchiveModal.js';
 import { PuzzleWordsModal } from '../../packages/web/src/features/modals/PuzzleWordsModal.js';
 
-const mockArchiveEntries: ArchiveResponse = [
+let currentMockArchiveEntries: ArchiveResponse = [
   {
     date: '2026-04-02',
     puzzle_number: 10,
@@ -35,6 +35,8 @@ const mockArchiveEntries: ArchiveResponse = [
   },
 ];
 
+const defaultMockArchiveEntries: ArchiveResponse = currentMockArchiveEntries;
+
 const mockPuzzleWordsResponse: PuzzleWordsResponse = {
   puzzle_number: 5,
   display_number: 1,
@@ -51,7 +53,7 @@ vi.mock('../../packages/web/src/api/client.js', () => ({
         $get: vi.fn(async () => ({
           ok: true,
           status: 200,
-          json: async () => mockArchiveEntries,
+          json: async () => currentMockArchiveEntries,
         })),
       },
       puzzle: {
@@ -85,6 +87,7 @@ function createWrapper() {
 describe('ArchiveModal and PuzzleWordsModal', () => {
   beforeEach(() => {
     window.localStorage.clear();
+    currentMockArchiveEntries = defaultMockArchiveEntries;
   });
 
   it('renders ArchiveModal with display_number (never raw slot), played n/N word counts, tooltip/aria-labels, and past-puzzle selection', async () => {
@@ -257,5 +260,121 @@ describe('ArchiveModal and PuzzleWordsModal', () => {
       name: 'Avaa sanan "nenä" määritelmä Kotuksessa',
     });
     expect(missedLink.closest('li')).toHaveAttribute('data-word-found', 'false');
+  });
+
+  it('shows archive progress summary, difficulty band label, and Seuraava pelaamaton quick-jump', async () => {
+    currentMockArchiveEntries = [
+      {
+        date: '2026-04-05',
+        puzzle_number: 20,
+        display_number: 5,
+        letters: ['a', 'e', 'i', 'k', 'l', 'n', 's'],
+        center: 'a',
+        is_today: true,
+        max_score: 100,
+        word_count: 18,
+      },
+      {
+        date: '2026-04-04',
+        puzzle_number: 19,
+        display_number: 4,
+        letters: ['a', 'e', 'i', 'k', 'l', 'n', 's'],
+        center: 'a',
+        is_today: false,
+        max_score: 80,
+        word_count: 32,
+      },
+      {
+        date: '2026-04-03',
+        puzzle_number: 18,
+        display_number: 3,
+        letters: ['a', 'e', 'i', 'k', 'l', 'n', 's'],
+        center: 'a',
+        is_today: false,
+        max_score: 90,
+        word_count: 45,
+      },
+      {
+        date: '2026-04-02',
+        puzzle_number: 17,
+        display_number: 2,
+        letters: ['a', 'e', 'i', 'k', 'l', 'n', 's'],
+        center: 'a',
+        is_today: false,
+        max_score: 120,
+        word_count: 60,
+      },
+      {
+        date: '2026-04-01',
+        puzzle_number: 16,
+        display_number: 1,
+        letters: ['a', 'e', 'i', 'k', 'l', 'n', 's'],
+        center: 'a',
+        is_today: false,
+        max_score: 60,
+        word_count: 25,
+      },
+    ];
+
+    // Slot 19 is full board (played), slot 18 is revealed (skip!)
+    saveToStorage(puzzleStateKey(19), {
+      foundWords: ['kana', 'kala'],
+      score: 80,
+      hintsUnlocked: [],
+      startedAt: 1000,
+      totalPausedMs: 0,
+      scoreBeforeHints: null,
+    });
+    window.localStorage.setItem(revealedKey(18), 'true');
+
+    render(
+      <ArchiveModal
+        show={true}
+        onClose={() => {}}
+        onSelectPuzzle={() => {}}
+        onRevealAnswers={() => {}}
+        currentPuzzleNumber={20}
+      />,
+      { wrapper: createWrapper() },
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Pelattu 1 / 5 · 1 täyttä kennoa')).toBeInTheDocument();
+    });
+    // Today (word_count 18) displays Lyhyt
+    expect(screen.getByText('· Lyhyt')).toBeInTheDocument();
+
+    // Seuraava pelaamaton skips today (20), played (19), revealed (18) -> selects slot 17 (#2, Pitkä)
+    const nextUnplayedBtn = screen.getByRole('button', { name: 'Seuraava pelaamaton' });
+    fireEvent.click(nextUnplayedBtn);
+    expect(screen.getByText('Kenno #2')).toBeInTheDocument();
+    expect(screen.getByText('· Pitkä')).toBeInTheDocument();
+  });
+
+  it('hides Seuraava pelaamaton when all past puzzles are played or revealed', async () => {
+    saveToStorage(puzzleStateKey(5), {
+      foundWords: ['nenä'],
+      score: 10,
+      hintsUnlocked: [],
+      startedAt: 1000,
+      totalPausedMs: 0,
+      scoreBeforeHints: null,
+    });
+
+    render(
+      <ArchiveModal
+        show={true}
+        onClose={() => {}}
+        onSelectPuzzle={() => {}}
+        onRevealAnswers={() => {}}
+        currentPuzzleNumber={10}
+      />,
+      { wrapper: createWrapper() },
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Pelattu 1 / 2 · 0 täyttä kennoa')).toBeInTheDocument();
+    });
+    expect(screen.queryByRole('button', { name: 'Seuraava pelaamaton' })).not.toBeInTheDocument();
   });
 });

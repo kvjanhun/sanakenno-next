@@ -38,8 +38,13 @@ export interface UiState {
   shuffleCount: number;
   /** Persisted player preference: collapse the hint deck to a single row. */
   hintsHidden: boolean;
+  consecutiveFailedGuesses: number;
+  hintNudgeShown: boolean;
 
   setHintsHidden: (hidden: boolean) => void;
+  recordFailedGuess: () => number;
+  markHintNudgeShown: () => void;
+  resetGuessNudge: () => void;
   showToast: (
     msg: string,
     type?: MessageType,
@@ -114,9 +119,25 @@ export const useUiStore = create<UiState>()((set, get) => ({
   shuffleSpin: false,
   shuffleCount: 0,
   hintsHidden: true,
+  consecutiveFailedGuesses: 0,
+  hintNudgeShown: false,
 
   setHintsHidden: (hintsHidden) => {
     set({ hintsHidden });
+  },
+
+  recordFailedGuess: () => {
+    const next = get().consecutiveFailedGuesses + 1;
+    set({ consecutiveFailedGuesses: next });
+    return next;
+  },
+
+  markHintNudgeShown: () => {
+    set({ hintNudgeShown: true });
+  },
+
+  resetGuessNudge: () => {
+    set({ consecutiveFailedGuesses: 0, hintNudgeShown: false });
   },
 
   showToast: (
@@ -283,6 +304,8 @@ export const useUiStore = create<UiState>()((set, get) => ({
       shuffleSpin: false,
       shuffleCount: 0,
       hintsHidden: true,
+      consecutiveFailedGuesses: 0,
+      hintNudgeShown: false,
     });
   },
 }));

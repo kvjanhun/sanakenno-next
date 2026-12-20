@@ -128,6 +128,7 @@ export {
 
 export { buildShareText } from './share-text.js';
 export { buildKotusUrl, getCanonicalLemma } from './kotus.js';
+export { isLikelyInflectedGuess, wordCountDifficultyLabel } from './inflection-hint.js';
 
 export {
   AUTH_TOKEN_STORAGE_KEY,

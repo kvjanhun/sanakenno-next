@@ -3,7 +3,11 @@ import type { ArchiveEntry } from '@sanakenno/shared';
 import { isPuzzleRevealed } from '../gameplay/storage.js';
 import { ArchiveCalendar, type YearMonth } from './ArchiveCalendar.js';
 import { ArchiveDayPanel } from './ArchiveDayPanel.js';
-import { formatFinnishDate } from './archiveStatus.js';
+import {
+  formatFinnishDate,
+  loadArchivePlayerStats,
+  summarizeArchiveProgress,
+} from './archiveStatus.js';
 import { ModalShell } from './ModalShell.js';
 import { useArchiveQuery } from './useArchiveQuery.js';
 
@@ -46,6 +50,11 @@ export function ArchiveModal({
   const todayYearMonthKey = useMemo(() => {
     return todayEntry ? todayEntry.date.slice(0, 7) : '';
   }, [todayEntry]);
+
+  const archiveProgress = useMemo(() => {
+    if (!show || entries.length === 0) return null;
+    return summarizeArchiveProgress(entries, loadArchivePlayerStats());
+  }, [show, entries]);
 
   // Synchronize initial selection and active yearMonth when modal opens or entries load
   useEffect(() => {
@@ -223,6 +232,31 @@ export function ArchiveModal({
           </div>
         ) : (
           <div className="flex flex-col gap-2">
+            {archiveProgress && (
+              <div
+                className="flex items-center justify-between gap-2 text-xs px-0.5"
+                style={{ color: 'var(--color-text-secondary)' }}
+              >
+                <span className="truncate">
+                  Pelattu {archiveProgress.playedCount} / {archiveProgress.totalCount} ·{' '}
+                  {archiveProgress.fullBoardCount} täyttä kennoa
+                </span>
+                {archiveProgress.nextUnplayed && (
+                  <button
+                    type="button"
+                    onClick={() => handleSelectEntry(archiveProgress.nextUnplayed!)}
+                    className="h-7 px-2.5 rounded-lg border text-xs font-medium shrink-0 cursor-pointer transition-opacity hover:opacity-85 active:scale-95"
+                    style={{
+                      backgroundColor: 'var(--color-bg-secondary)',
+                      borderColor: 'var(--color-border)',
+                      color: 'var(--color-accent)',
+                    }}
+                  >
+                    Seuraava pelaamaton
+                  </button>
+                )}
+              </div>
+            )}
             <ArchiveCalendar
               entries={entries}
               selectedEntry={selectedEntry}

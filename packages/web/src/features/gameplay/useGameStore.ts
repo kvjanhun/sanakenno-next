@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import {
   buildShareText,
   getHelsinkiDateString,
+  isLikelyInflectedGuess,
   isPangram,
   rankForScore,
   recalcScore,
@@ -70,7 +71,11 @@ function fisherYatesShuffle<T>(arr: readonly T[]): T[] {
   return a;
 }
 
-function rejectWord(msg: string, resubmittedWord: string | null = null): void {
+function rejectWord(
+  msg: string,
+  resubmittedWord: string | null = null,
+  afterClear?: () => void,
+): void {
   const ui = useUiStore.getState();
   ui.triggerWordShake(resubmittedWord);
   ui.showToast(msg, 'error', 2000, '', 'ok', () => {
@@ -78,6 +83,7 @@ function rejectWord(msg: string, resubmittedWord: string | null = null): void {
       useUiStore.getState().clearWordRejection();
       useGameStore.setState({ currentWord: '' });
     }
+    afterClear?.();
   });
 }
 
@@ -108,6 +114,7 @@ export const useGameStore = create<GameState>()((set, get) => ({
     void useAuthStore.getState().flushPendingSync();
     useUiStore.getState().setCelebration(null);
     useUiStore.getState().clearWordRejection();
+    useUiStore.getState().resetGuessNudge();
     useUiStore.getState().setHintsHidden(true);
     set({
       puzzle: data,
@@ -183,7 +190,30 @@ export const useGameStore = create<GameState>()((set, get) => ({
             useUiStore.getState().viewingPuzzleDate ?? fresh.puzzle.date ?? getHelsinkiDateString(),
         });
       }
-      return rejectWord('Ei sanakirjassa');
+      const msg = isLikelyInflectedGuess(normalized, fresh.foundWords)
+        ? 'Ei sanakirjassa — vain perusmuodot kelpaavat'
+        : 'Ei sanakirjassa';
+      const ui = useUiStore.getState();
+      const fails = ui.recordFailedGuess();
+      const visibleHintsUnlocked = filterVisibleHintIds(fresh.hintsUnlocked);
+      const shouldNudge =
+        fails === 3 &&
+        !ui.hintNudgeShown &&
+        fresh.foundWords.size >= 1 &&
+        visibleHintsUnlocked.length === 0 &&
+        fresh.score * 100 < 40 * fresh.puzzle.max_score;
+      if (shouldNudge) {
+        ui.markHintNudgeShown();
+      }
+      return rejectWord(
+        msg,
+        null,
+        shouldNudge
+          ? () => {
+              useUiStore.getState().showToast('Jumissa? Kokeile Avut-valikkoa!', 'ok', 3500);
+            }
+          : undefined,
+      );
     }
 
     const freshValidLetters = fresh.allLetters();
@@ -198,6 +228,7 @@ export const useGameStore = create<GameState>()((set, get) => ({
       visibleHintsUnlocked.length === 0 ? newScore : (fresh.scoreBeforeHints ?? 0);
 
     useUiStore.getState().clearWordRejection();
+    useUiStore.getState().resetGuessNudge();
     set({ foundWords: newFoundWords, score: newScore, currentWord: '' });
     get().saveState();
 

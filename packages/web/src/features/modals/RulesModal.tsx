@@ -63,7 +63,7 @@ export function RulesModal({ show, onClose }: RulesModalProps): React.JSX.Elemen
                 <CheckIcon size={14} style={{ color: 'var(--color-accent)' }} />
               </span>
               <span>
-                Sanan täytyy löytyä Kotuksen sanalistasta (
+                Sanan täytyy löytyä Kotuksen sanalistasta perusmuodossa (
                 <a
                   href="https://kotus.fi/sanakirjat/kielitoimiston-sanakirja/nykysuomen-sana-aineistot/nykysuomen-sanalista"
                   target="_blank"

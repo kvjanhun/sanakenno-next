@@ -1,5 +1,17 @@
-import { rankForScore, STATS_STORAGE_KEY, type PlayerStats } from '@sanakenno/shared';
+import {
+  rankForScore,
+  STATS_STORAGE_KEY,
+  type ArchiveEntry,
+  type PlayerStats,
+} from '@sanakenno/shared';
 import { isPuzzleRevealed, loadFromStorage, readSavedPuzzleState } from '../gameplay/storage.js';
+
+export interface ArchiveProgressSummary {
+  playedCount: number;
+  fullBoardCount: number;
+  totalCount: number;
+  nextUnplayed: ArchiveEntry | null;
+}
 
 export interface ArchivePlayStatus {
   played: boolean;
@@ -75,5 +87,33 @@ export function getArchivePlayStatus(
     wordsFound: 0,
     isFullBoard: false,
     isRevealed,
+  };
+}
+
+/** Summarize overall archive progress and pick the most recent unplayed, unrevealed past puzzle. */
+export function summarizeArchiveProgress(
+  entries: ArchiveEntry[],
+  stats: PlayerStats | null,
+): ArchiveProgressSummary {
+  let playedCount = 0;
+  let fullBoardCount = 0;
+  let nextUnplayed: ArchiveEntry | null = null;
+
+  const sortedDesc = [...entries].sort((a, b) => b.date.localeCompare(a.date));
+  for (const entry of sortedDesc) {
+    const status = getArchivePlayStatus(entry.puzzle_number, entry.max_score, stats);
+    if (status.played) {
+      playedCount += 1;
+      if (status.isFullBoard) fullBoardCount += 1;
+    } else if (!status.isRevealed && !entry.is_today && nextUnplayed === null) {
+      nextUnplayed = entry;
+    }
+  }
+
+  return {
+    playedCount,
+    fullBoardCount,
+    totalCount: entries.length,
+    nextUnplayed,
   };
 }

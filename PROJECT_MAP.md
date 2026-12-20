@@ -20,7 +20,7 @@ sanakenno-next/
   specs/                     # Sequenced specs driving autonomous implementation
     archive/                 # Shipped historical specs (superseded point-in-time slices)
   packages/
-    shared/                  # @sanakenno/shared — Pure Finnish game logic (scoring, hint-data, stats, achievements, sync-merge, kotus lemma links, share-text, honeycomb-theme, auth-types) & Zod schemas
+    shared/                  # @sanakenno/shared — Pure Finnish game logic (scoring, hint-data, inflection-hint, stats, achievements, sync-merge, kotus lemma links, share-text, honeycomb-theme, auth-types) & Zod schemas
     server/                  # @sanakenno/server — Hono RPC API + Kysely SQLite layer + Cloud Run edge middleware
       src/
         edge-middleware.ts   # Canonical 302 host redirect (next/www -> sanakenno.fi), hono/secure-headers security headers, zero-DB MAINTENANCE_MODE app & PWA static serving
@@ -42,8 +42,8 @@ sanakenno-next/
         api/                 # Typed player Hono RPC client (hc<AppType>) in client.ts
         pwa.config.ts        # PWA manifest, service worker registration, Workbox runtime caching & vite:preloadError recovery
         features/
-          gameplay/          # Core gameplay UI (Honeycomb, WordInput, RankProgress, FoundWords, HintPanels, AnnouncementBanner), announcements, gameplay-effects.ts, offline puzzle cache (storage.ts / usePuzzleQuery.ts), useMidnightRollover, and hybrid state
-          modals/            # Statically bundled player modals (native <dialog> ModalShell, ArchiveModal, ArchiveCalendar, ArchiveDayPanel, PuzzleWordsModal, StatsModal, RulesModal, SettingsModal, NextPuzzleCountdown) and native <details> PrivacySection (GDPR Art. 13 & localStorage disclosure)
+          gameplay/          # Core gameplay UI (Honeycomb, WordInput, RankProgress, FoundWords, HintPanels, AnnouncementBanner), zero-spoiler inflection feedback & 3-fail hint nudge, announcements, gameplay-effects.ts, offline puzzle cache (storage.ts / usePuzzleQuery.ts), useMidnightRollover, and hybrid state
+          modals/            # Statically bundled player modals (native <dialog> ModalShell, ArchiveModal with progress summary & "Seuraava pelaamaton" quick-jump, ArchiveCalendar, ArchiveDayPanel with word-count difficulty label, PuzzleWordsModal, StatsModal, RulesModal, SettingsModal, NextPuzzleCountdown) and native <details> PrivacySection (GDPR Art. 13 & localStorage disclosure)
           player-sync/       # Lazy deduplicated player auth init (player-init.ts), legacy raw-token recovery + player_key re-auth, debounced sync queue and keepalive, monotonic sync reconciliation, 6-digit PIN SyncModal, ConnectBanner
           theme/             # 6-palette CSS custom property theme system (usePaletteStore, reactive OS matchMedia useThemePreferenceStore, preference-sync, ThemeSelector, ThemeToggle)
         styles/              # CSS custom property design tokens (--color-*, --border-width*, --word-cursor-width, --font-*, @theme --default-border-width, @custom-variant dark, @source admin)

@@ -1,4 +1,4 @@
-import type { ArchiveEntry } from '@sanakenno/shared';
+import { wordCountDifficultyLabel, type ArchiveEntry } from '@sanakenno/shared';
 import { ChevronLeftIcon, ChevronRightIcon, EyeIcon } from '../gameplay/icons.js';
 import { formatFinnishDate, getArchivePlayStatus } from './archiveStatus.js';
 
@@ -67,10 +67,11 @@ export function ArchiveDayPanel({
               )}
             </div>
             <div
-              className="h-4 text-xs leading-none flex items-center"
+              className="h-4 text-xs leading-none flex items-center gap-1"
               style={{ color: 'var(--color-text-tertiary)' }}
             >
-              Kenno #{entry.display_number}
+              <span>Kenno #{entry.display_number}</span>
+              <span>· {wordCountDifficultyLabel(entry.word_count)}</span>
             </div>
           </div>
 
