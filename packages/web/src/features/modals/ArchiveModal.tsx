@@ -237,11 +237,15 @@ export function ArchiveModal({
                 className="flex items-center justify-between gap-2 text-xs px-0.5"
                 style={{ color: 'var(--color-text-secondary)' }}
               >
-                <span className="truncate">
-                  Pelattu {archiveProgress.playedCount} / {archiveProgress.totalCount} ·{' '}
-                  {archiveProgress.fullBoardCount}{' '}
-                  {archiveProgress.fullBoardCount === 1 ? 'täysi kenno' : 'täyttä kennoa'}
-                </span>
+                <div className="flex flex-col leading-tight min-w-0 tabular-nums">
+                  <span>
+                    Pelattu {archiveProgress.playedCount} / {archiveProgress.totalCount}
+                  </span>
+                  <span style={{ color: 'var(--color-text-tertiary)' }}>
+                    {archiveProgress.fullBoardCount}{' '}
+                    {archiveProgress.fullBoardCount === 1 ? 'täysi kenno' : 'täyttä kennoa'}
+                  </span>
+                </div>
                 {archiveProgress.nextUnplayed && (
                   <button
                     type="button"

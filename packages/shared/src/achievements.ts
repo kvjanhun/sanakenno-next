@@ -64,7 +64,7 @@ export const ACHIEVEMENT_DEFINITIONS: readonly AchievementDefinition[] = [
     title: 'Taitava #7',
     description: 'Löydä pangrammeja',
     unit: 'pangrammia',
-    tiers: makeTiers([7, 17, 47, 117, 377]),
+    tiers: makeTiers([7, 17, 47, 117, 777]),
   },
   {
     id: 'long_word',

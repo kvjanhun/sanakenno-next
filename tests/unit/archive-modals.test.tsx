@@ -339,7 +339,8 @@ describe('ArchiveModal and PuzzleWordsModal', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByText('Pelattu 1 / 5 · 1 täysi kenno')).toBeInTheDocument();
+      expect(screen.getByText('Pelattu 1 / 5')).toBeInTheDocument();
+      expect(screen.getByText('1 täysi kenno')).toBeInTheDocument();
     });
     // Today (word_count 18) displays Lyhyt
     expect(screen.getByText('· Lyhyt')).toBeInTheDocument();
@@ -373,7 +374,8 @@ describe('ArchiveModal and PuzzleWordsModal', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByText('Pelattu 1 / 2 · 0 täyttä kennoa')).toBeInTheDocument();
+      expect(screen.getByText('Pelattu 1 / 2')).toBeInTheDocument();
+      expect(screen.getByText('0 täyttä kennoa')).toBeInTheDocument();
     });
     expect(screen.queryByRole('button', { name: 'Seuraava pelaamaton' })).not.toBeInTheDocument();
   });

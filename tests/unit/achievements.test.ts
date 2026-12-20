@@ -78,7 +78,7 @@ describe('Player Achievement Catalog & Evaluation', () => {
     expect(getWordsTier(6000)?.isCompleted).toBe(true);
   });
 
-  it('evaluates Pangrams Achievement at 7, 17, 47, 117, and 377 cumulative pangrams', () => {
+  it('evaluates Pangrams Achievement at 7, 17, 47, 117, and 777 cumulative pangrams', () => {
     const makePangramStats = (count: number): PlayerStats => ({
       version: 1,
       records: [makeRecord({ pangrams_found: count })],
@@ -94,7 +94,8 @@ describe('Player Achievement Catalog & Evaluation', () => {
     expect(getPangramTier(17)?.unlockedTier).toBe(2);
     expect(getPangramTier(47)?.unlockedTier).toBe(3);
     expect(getPangramTier(117)?.unlockedTier).toBe(4);
-    expect(getPangramTier(377)?.unlockedTier).toBe(5);
+    expect(getPangramTier(776)?.unlockedTier).toBe(4);
+    expect(getPangramTier(777)?.unlockedTier).toBe(5);
   });
 
   it('evaluates Long Words Achievement at 5, 20, 50, 125, and 300 words length >= 10', () => {
