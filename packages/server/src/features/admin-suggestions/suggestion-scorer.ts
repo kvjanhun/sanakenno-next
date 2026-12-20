@@ -191,6 +191,133 @@ export function recentPenalty(
   return recentPenaltyFromStats(letters, center, buildRecentPenaltyStats(recent));
 }
 
+export const SIBLING_CENTER_REJECTION_PENALTY = 45;
+
+/**
+ * Penalize alternative center choices of a 7-letter set when another center of
+ * that same set has already been rejected.
+ */
+export function siblingRejectionPenalty(
+  lettersKey: string,
+  rejectedLetterKeys: ReadonlySet<string>,
+): number {
+  return rejectedLetterKeys.has(lettersKey) ? SIBLING_CENTER_REJECTION_PENALTY : 0;
+}
+
+const FINNISH_LETTER_WEIGHTS: Readonly<Record<string, number>> = {
+  a: 11.6,
+  i: 10.7,
+  t: 9.8,
+  n: 8.8,
+  e: 8.2,
+  s: 7.9,
+  l: 5.8,
+  k: 5.3,
+  o: 5.3,
+  u: 5.0,
+  ä: 4.0,
+  m: 3.5,
+  v: 2.5,
+  r: 2.4,
+  j: 1.9,
+  h: 1.8,
+  y: 1.8,
+  p: 1.7,
+  d: 0.9,
+  ö: 0.5,
+  g: 0.3,
+  b: 0.1,
+  f: 0.1,
+  c: 0.05,
+  w: 0.05,
+  å: 0.05,
+};
+
+const TOTAL_LETTER_WEIGHT = Object.values(FINNISH_LETTER_WEIGHTS).reduce((a, b) => a + b, 0);
+
+function expectedLetterShare(letter: string): number {
+  const weight = FINNISH_LETTER_WEIGHTS[letter.toLowerCase()] ?? 0.5;
+  return weight / TOTAL_LETTER_WEIGHT;
+}
+
+export interface GlobalLetterBalanceStats {
+  totalPuzzles: number;
+  letterShares: ReadonlyMap<string, number>;
+  centerShares: ReadonlyMap<string, number>;
+}
+
+export function buildGlobalLetterBalanceStats(
+  activePuzzles: Array<{ letters: string; center: string }>,
+): GlobalLetterBalanceStats {
+  const totalPuzzles = activePuzzles.length;
+  const letterCounts = new Map<string, number>();
+  const centerCounts = new Map<string, number>();
+
+  for (const row of activePuzzles) {
+    const center = row.center.trim().toLowerCase();
+    if (center) {
+      centerCounts.set(center, (centerCounts.get(center) ?? 0) + 1);
+    }
+    for (const letter of Array.from(normalizeLettersKey(row.letters))) {
+      letterCounts.set(letter, (letterCounts.get(letter) ?? 0) + 1);
+    }
+  }
+
+  const totalLetters = totalPuzzles * 7;
+  const letterShares = new Map<string, number>();
+  const centerShares = new Map<string, number>();
+
+  if (totalLetters > 0) {
+    for (const [letter, count] of letterCounts) {
+      letterShares.set(letter, count / totalLetters);
+    }
+  }
+  if (totalPuzzles > 0) {
+    for (const [center, count] of centerCounts) {
+      centerShares.set(center, count / totalPuzzles);
+    }
+  }
+
+  return { totalPuzzles, letterShares, centerShares };
+}
+
+/**
+ * Bounded additive penalty balancing global rotation letter & center frequency.
+ * Positive values penalize over-represented letters (up to +30); negative values
+ * gently reward under-represented letters (down to -15, i.e. +15 score boost).
+ */
+export function globalLetterBalancePenalty(
+  letters: string[],
+  center: string,
+  stats: GlobalLetterBalanceStats,
+): number {
+  if (stats.totalPuzzles === 0) return 0;
+
+  let raw = 0;
+  for (const letter of new Set(letters.map((l) => l.toLowerCase()))) {
+    const expected = expectedLetterShare(letter);
+    const actual = stats.letterShares.get(letter) ?? 0;
+    const ratio = actual / expected;
+    if (ratio > 1.4) {
+      raw += (ratio - 1.4) * 15;
+    } else if (ratio < 0.75) {
+      raw += (ratio - 0.75) * 6;
+    }
+  }
+
+  const centerKey = center.toLowerCase();
+  const cExpected = expectedLetterShare(centerKey);
+  const cActual = stats.centerShares.get(centerKey) ?? 0;
+  const cRatio = cActual / cExpected;
+  if (cRatio > 1.4) {
+    raw += (cRatio - 1.4) * 12;
+  } else if (cRatio < 0.75) {
+    raw += (cRatio - 0.75) * 5;
+  }
+
+  return Math.max(-15, Math.min(30, Math.round(raw * 10) / 10));
+}
+
 function intersectCount<T>(a: Set<T>, b: Set<T>): number {
   let count = 0;
   for (const value of a) {
@@ -224,6 +351,7 @@ export function candidateReasons(
   candidate: AdminSuggestionResponse,
   preferredBand: WordCountBand,
   preferredPangramCount: number,
+  balancePenalty = 0,
 ): string[] {
   const reasons: string[] = [];
   const actualBand = wordCountBandFor(candidate.word_count);
@@ -241,6 +369,9 @@ export function candidateReasons(
   reasons.push(
     `lyhyiden sanojen naapuri-osumat ${candidate.overlaps.previous.shared_short_words} + ${candidate.overlaps.next.shared_short_words}`,
   );
+  if (balancePenalty < 0) {
+    reasons.push('tasapainottaa harvinaisten kirjainten jakaumaa');
+  }
   return reasons;
 }
 
@@ -252,6 +383,7 @@ export interface PreliminaryCandidate {
   variations: AdminCombinationVariation[];
   grade: SuggestionQualityGrade;
   score: number;
+  balancePenalty?: number;
 }
 
 export function selectCandidatePool(

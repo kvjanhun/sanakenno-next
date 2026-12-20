@@ -70,6 +70,7 @@ export function usePuzzleEditorQueries(
     await queryClient.invalidateQueries({ queryKey: ['admin', 'slots'] });
     await queryClient.invalidateQueries({ queryKey: ['admin', 'puzzle-variations'] });
     await queryClient.invalidateQueries({ queryKey: ['admin', 'preview'] });
+    void queryClient.invalidateQueries({ queryKey: ['health'] });
   };
 
   const saveMutation = useMutation({
@@ -98,6 +99,7 @@ export function usePuzzleEditorQueries(
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ['admin', 'puzzle-variations'] });
       await queryClient.invalidateQueries({ queryKey: ['admin', 'preview'] });
+      void queryClient.invalidateQueries({ queryKey: ['health'] });
     },
   });
 

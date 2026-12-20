@@ -109,7 +109,20 @@ export function SuggestionRejections({ csrfToken }: SuggestionRejectionsProps): 
               >
                 <div className="min-w-0 space-y-1">
                   <div className="flex items-center gap-2">
-                    <LetterTile letter={r.center} isCenter size="sm" />
+                    {r.center === '*' ? (
+                      <span
+                        className="px-2 py-0.5 rounded-md text-[11px] font-semibold"
+                        style={{
+                          backgroundColor:
+                            'color-mix(in srgb, var(--color-error) 14%, transparent)',
+                          color: 'var(--color-error)',
+                        }}
+                      >
+                        Kaikki
+                      </span>
+                    ) : (
+                      <LetterTile letter={r.center} isCenter size="sm" />
+                    )}
                     <span className="text-xs font-bold tracking-widest uppercase">
                       {r.letters_key}
                     </span>
@@ -162,7 +175,20 @@ export function SuggestionRejections({ csrfToken }: SuggestionRejectionsProps): 
                   >
                     <td className="p-3 font-bold tracking-widest uppercase">{r.letters_key}</td>
                     <td className="p-3">
-                      <LetterTile letter={r.center} isCenter size="sm" />
+                      {r.center === '*' ? (
+                        <span
+                          className="px-2 py-0.5 rounded-md text-[11px] font-semibold"
+                          style={{
+                            backgroundColor:
+                              'color-mix(in srgb, var(--color-error) 14%, transparent)',
+                            color: 'var(--color-error)',
+                          }}
+                        >
+                          Kaikki
+                        </span>
+                      ) : (
+                        <LetterTile letter={r.center} isCenter size="sm" />
+                      )}
                     </td>
                     <td className="p-3" style={{ color: 'var(--color-text-secondary)' }}>
                       {r.rejected_at.slice(0, 10)}

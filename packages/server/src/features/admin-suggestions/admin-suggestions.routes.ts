@@ -150,7 +150,7 @@ export function createAdminSuggestionsRoutes(db: Kysely<Database>) {
         if (!lettersKey) {
           return c.json({ error: 'Kirjaimet ja keskuskirjain vaaditaan' }, 400);
         }
-        const center = parsed.center.toLowerCase();
+        const center = parsed.reject_all_centers ? '*' : parsed.center!.toLowerCase();
         const adminUser = c.get('admin');
 
         const row = await runImmediateTransactionWithRetry(db, async (trx) => {

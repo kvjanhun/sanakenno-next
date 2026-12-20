@@ -325,7 +325,7 @@ describe('Admin UI Components', () => {
         expect(screen.getByText('30')).toBeInTheDocument();
       });
 
-      fireEvent.click(screen.getByRole('button', { name: 'Hylkää pysyvästi' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Hylkää keskuskirjain' }));
 
       await waitFor(() => {
         expect(mockAdminRejectSuggestion).toHaveBeenCalledWith(

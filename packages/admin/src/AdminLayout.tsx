@@ -1,5 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { adminButtonClass, adminButtonStyle } from './AdminPrimitives.js';
+import { useQuery } from '@tanstack/react-query';
+import { getHelsinkiDateString } from '@sanakenno/shared';
+import { adminGetHealth } from './api/admin-client.js';
+import { AdminAlert, adminButtonClass, adminButtonStyle } from './AdminPrimitives.js';
 import { BlockedWords } from './BlockedWords.js';
 import { CombinationsBrowser } from './CombinationsBrowser.js';
 import { LoginPage } from './LoginPage.js';
@@ -40,6 +43,23 @@ export function AdminLayout({ themeToggle }: AdminLayoutProps = {}): React.JSX.E
   useEffect(() => {
     void checkSession();
   }, [checkSession]);
+
+  const healthQuery = useQuery({
+    queryKey: ['health'],
+    enabled: isAuthenticated,
+    staleTime: 60_000,
+    queryFn: () => adminGetHealth(),
+  });
+
+  const daysRemaining = healthQuery.data?.days_remaining ?? null;
+  const wrapDateStr = (() => {
+    if (daysRemaining === null) return null;
+    const base = new Date(`${getHelsinkiDateString()}T12:00:00Z`);
+    base.setUTCDate(base.getUTCDate() + daysRemaining);
+    return base.toISOString().slice(0, 10);
+  })();
+  const isHeadroomLow = daysRemaining !== null && daysRemaining <= 45;
+  const isHeadroomCritical = daysRemaining !== null && daysRemaining <= 14;
 
   if (isLoading) {
     return (
@@ -88,6 +108,25 @@ export function AdminLayout({ themeToggle }: AdminLayoutProps = {}): React.JSX.E
               >
                 Admin
               </span>
+              {daysRemaining !== null && (
+                <span
+                  className="hidden sm:inline px-2 py-0.5 rounded-full text-[11px] font-semibold tabular-nums whitespace-nowrap"
+                  style={{
+                    backgroundColor: isHeadroomCritical
+                      ? 'color-mix(in srgb, var(--color-error) 14%, transparent)'
+                      : isHeadroomLow
+                        ? 'color-mix(in srgb, var(--color-accent) 14%, transparent)'
+                        : 'var(--color-bg-secondary)',
+                    color: isHeadroomCritical
+                      ? 'var(--color-error)'
+                      : isHeadroomLow
+                        ? 'var(--color-accent)'
+                        : 'var(--color-text-secondary)',
+                  }}
+                >
+                  {daysRemaining} pv kierrossa
+                </span>
+              )}
             </div>
 
             <div className="flex items-center gap-2 shrink-0">
@@ -151,7 +190,27 @@ export function AdminLayout({ themeToggle }: AdminLayoutProps = {}): React.JSX.E
         </div>
       </header>
 
-      <main className="max-w-5xl mx-auto p-4 sm:p-6">
+      <main className="max-w-5xl mx-auto p-4 sm:p-6 space-y-4">
+        {isHeadroomLow && (
+          <AdminAlert variant={isHeadroomCritical ? 'error' : 'warning'} role="alert">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span>
+                Kierto päättyy {daysRemaining} pv kuluttua
+                {wrapDateStr ? ` (${wrapDateStr})` : ''}. Lisää uusia pelejä ajoissa.
+              </span>
+              {tab !== 'editor' && (
+                <button
+                  type="button"
+                  onClick={() => setTab('editor')}
+                  className={adminButtonClass('sm')}
+                  style={adminButtonStyle('primary')}
+                >
+                  Lisää pelejä
+                </button>
+              )}
+            </div>
+          </AdminAlert>
+        )}
         {tab === 'editor' && (
           <PuzzleEditor
             prefillLetters={prefillLetters}

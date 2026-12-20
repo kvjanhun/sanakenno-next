@@ -14,8 +14,10 @@ import {
   persistedSuggestionRejectionKeys,
 } from './admin-suggestions.queries.js';
 import {
+  buildGlobalLetterBalanceStats,
   buildRecentPenaltyStats,
   candidateReasons,
+  globalLetterBalancePenalty,
   loadCuratedPangramQuality,
   neighborOverlap,
   normalizeLettersKey,
@@ -26,6 +28,7 @@ import {
   qualityScore,
   recentPenaltyFromStats,
   selectCandidatePool,
+  siblingRejectionPenalty,
   suggestionKey,
   wordCountPenalty,
   type PreliminaryCandidate,
@@ -86,6 +89,20 @@ export async function suggestPuzzle(
       .map((d) => d.trim().toLowerCase())
       .filter(Boolean),
   );
+  const rejectedWholeSets = new Set<string>();
+  const rejectedSiblingKeys = new Set<string>();
+  for (const entry of declined) {
+    const colonIdx = entry.indexOf(':');
+    if (colonIdx <= 0) continue;
+    const prefix = entry.slice(0, colonIdx);
+    const centerPart = entry.slice(colonIdx + 1);
+    if (centerPart === '*') {
+      rejectedWholeSets.add(prefix);
+    } else {
+      rejectedSiblingKeys.add(prefix);
+    }
+  }
+
   const usedKeys = new Set(allPuzzles.map((p) => normalizeLettersKey(p.letters)));
   const recentRows = allPuzzles
     .slice(-RECENT_PUZZLES_LIMIT)
@@ -93,6 +110,7 @@ export async function suggestPuzzle(
     .map(({ slot, letters, center }) => ({ slot, letters, center }));
   const recentStats = buildRecentPenaltyStats(recentRows);
   const activePuzzles = allPuzzles.filter((p) => p.is_active === 1);
+  const globalBalanceStats = buildGlobalLetterBalanceStats(activePuzzles);
   const total = activePuzzles.length;
 
   const preferredTarget = preferredSuggestionTarget(total, declined.size);
@@ -103,10 +121,11 @@ export async function suggestPuzzle(
 
   for (const row of rows) {
     const lettersKey = normalizeLettersKey(row.letters);
-    if (usedKeys.has(lettersKey)) continue;
+    if (usedKeys.has(lettersKey) || rejectedWholeSets.has(lettersKey)) continue;
 
     const letters = Array.from(lettersKey);
     const variations = parseVariations(row.variations);
+    const siblingPenalty = siblingRejectionPenalty(lettersKey, rejectedSiblingKeys);
 
     for (const variation of variations) {
       const key = suggestionKey(letters, variation.center);
@@ -125,11 +144,18 @@ export async function suggestPuzzle(
       if (qualityGrade === 'reject') continue;
 
       const grade: SuggestionQualityGrade = (qualityGrade as PangramQualityGrade) || 'unreviewed';
+      const balancePenalty = globalLetterBalancePenalty(
+        letters,
+        variation.center,
+        globalBalanceStats,
+      );
       const score =
         1000 -
         wordCountPenalty(variation.word_count, preferredBand) -
         pangramPenalty(variation.pangrams, preferredPangrams) -
-        recentPenaltyFromStats(letters, variation.center, recentStats) +
+        recentPenaltyFromStats(letters, variation.center, recentStats) -
+        siblingPenalty -
+        balancePenalty +
         qualityScore(grade);
 
       preliminary.push({
@@ -140,6 +166,7 @@ export async function suggestPuzzle(
         variations,
         grade,
         score,
+        balancePenalty,
       });
     }
   }
@@ -172,6 +199,7 @@ export async function suggestPuzzle(
         : null;
 
   let best: AdminSuggestionResponse | null = null;
+  let bestBalancePenalty = 0;
 
   for (const candidate of eligible) {
     const candidateShorts = shortWordSet(candidate.letters, candidate.center, blockedWords);
@@ -197,6 +225,7 @@ export async function suggestPuzzle(
       Math.max(0, previous.shared_letters - 3) * 14 -
       Math.max(0, next.shared_letters - 3) * 14;
 
+    const balPenalty = candidate.balancePenalty ?? 0;
     const suggestion: AdminSuggestionResponse = {
       letters: candidate.letters,
       letters_key: candidate.lettersKey,
@@ -214,10 +243,11 @@ export async function suggestPuzzle(
       variations: candidate.variations,
       reasons: [],
     };
-    suggestion.reasons = candidateReasons(suggestion, preferredBand, preferredPangrams);
+    suggestion.reasons = candidateReasons(suggestion, preferredBand, preferredPangrams, balPenalty);
 
     if (!best || suggestion.score > best.score) {
       best = suggestion;
+      bestBalancePenalty = balPenalty;
     }
   }
 
@@ -228,7 +258,7 @@ export async function suggestPuzzle(
       best.word_count = computed.hint_data.word_count;
       best.pangram_count = computed.hint_data.pangram_count;
       best.max_score = computed.max_score;
-      best.reasons = candidateReasons(best, preferredBand, preferredPangrams);
+      best.reasons = candidateReasons(best, preferredBand, preferredPangrams, bestBalancePenalty);
       best.pangrams = computed.words.filter((w) => isPangram(w, letterSet));
     } else {
       best.pangrams = puzzleWords(best.letters, best.center, blockedWords, {

@@ -34,9 +34,9 @@ sanakenno-next/
           telemetry/         # Hardened public gameplay telemetry with sliding-window rate limiters, persistent anonymous 32-hex `session_id` on achievements, & wordlist validation (POST /api/achievement, /api/failed-guess, /api/word-find)
           admin-auth/        # Argon2id admin cookie session auth & CSRF guardrails (POST /api/auth/*)
           admin-puzzles/     # Puzzle CRUD (keeping `combinations.in_rotation` in sync via combination-rotation.queries.ts), swap, center override, preview, blocked words & 14-day schedule (POST/GET/DELETE /api/admin/*)
-          admin-suggestions/ # Single-wave no-spoiler puzzle suggestion engine with precomputed recent-penalty stats, curated pangram quality, combinations browser & rejections (GET/POST/DELETE /api/admin/*)
+          admin-suggestions/ # Single-wave no-spoiler puzzle suggestion engine with precomputed recent-penalty & global letter-balance stats, whole-set (`center = '*'`) & sibling-center (-45) rejections, curated pangram quality & combinations browser (GET/POST/DELETE /api/admin/*)
           admin-analytics/   # Achievement, failed-guess, per-puzzle word-find & cross-puzzle hardest-words telemetry aggregations (GET /api/admin/*, including GET /api/admin/word-finds/hardest)
-    admin/                   # @sanakenno/admin — Lazy-loaded TanStack Query admin panel (AdminLayout, LoginPage, PuzzleEditor, usePuzzleEditorQueries, PuzzleSlotControls, VariationsGrid, WordList, AdminWordListPanel, ManualPuzzleForm, BlockedWords, Schedule, CombinationsBrowser, SuggestionPanel, SuggestionRejections, Stats, WordData, WordFinds, HardestWords, useAdminStore, api/admin-client.ts)
+    admin/                   # @sanakenno/admin — Lazy-loaded TanStack Query admin panel (AdminLayout with rotation headroom banner/badge, LoginPage, PuzzleEditor, usePuzzleEditorQueries, PuzzleSlotControls, VariationsGrid, WordList, AdminWordListPanel, ManualPuzzleForm, BlockedWords, Schedule, CombinationsBrowser, SuggestionPanel with rapid add & dual reject, SuggestionRejections with wildcard badge, Stats, WordData, WordFinds, HardestWords, useAdminStore, api/admin-client.ts)
     web/                     # @sanakenno/web — React 19 + TanStack Query + Hono RPC client + lucide-react icons
       src/
         api/                 # Typed player Hono RPC client (hc<AppType>) in client.ts

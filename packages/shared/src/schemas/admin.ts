@@ -142,10 +142,19 @@ export const AdminSuggestionRejectionSchema = z.object({
 });
 export type AdminSuggestionRejection = z.infer<typeof AdminSuggestionRejectionSchema>;
 
-export const AdminSuggestionRejectionPayloadSchema = z.object({
-  letters: z.union([z.string().trim().min(1), z.array(z.string().trim().min(1)).min(1)]),
-  center: z.string().trim().length(1),
-});
+export const AdminSuggestionRejectionPayloadSchema = z
+  .object({
+    letters: z.union([z.string().trim().min(1), z.array(z.string().trim().min(1)).min(1)]),
+    center: z
+      .string()
+      .trim()
+      .regex(/^([a-zåäö]|\*)$/i, 'Keskuskirjaimen tulee olla yksi kirjain tai *')
+      .optional(),
+    reject_all_centers: z.boolean().optional(),
+  })
+  .refine((v) => v.reject_all_centers === true || typeof v.center === 'string', {
+    message: 'Kirjaimet ja keskuskirjain vaaditaan',
+  });
 export type AdminSuggestionRejectionPayload = z.infer<typeof AdminSuggestionRejectionPayloadSchema>;
 
 export const AdminAchievementsResponseSchema = z.object({

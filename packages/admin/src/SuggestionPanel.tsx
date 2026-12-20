@@ -47,12 +47,18 @@ export function SuggestionPanel({
   });
 
   const rejectMutation = useMutation({
-    mutationFn: async (item: AdminSuggestionResponse) => {
-      await adminRejectSuggestion(csrfToken!, item.letters, item.center);
-      return item;
+    mutationFn: async ({
+      item,
+      allCenters,
+    }: {
+      item: AdminSuggestionResponse;
+      allCenters: boolean;
+    }) => {
+      await adminRejectSuggestion(csrfToken!, item.letters, allCenters ? '*' : item.center);
+      return { item, allCenters };
     },
-    onSuccess: async (item) => {
-      const nextDeclined = appendDeclined(item);
+    onSuccess: async ({ item, allCenters }) => {
+      const nextDeclined = appendDeclined(item, allCenters);
       setSuggestion(null);
       void queryClient.invalidateQueries({ queryKey: ['admin', 'suggestion-rejections'] });
       await suggestMutation.mutateAsync(nextDeclined).catch(() => undefined);
@@ -64,8 +70,8 @@ export function SuggestionPanel({
 
   const loading = suggestMutation.isPending || rejectMutation.isPending || adding;
 
-  const appendDeclined = (item: AdminSuggestionResponse): string[] => {
-    const key = `${item.letters_key}:${item.center}`;
+  const appendDeclined = (item: AdminSuggestionResponse, allCenters = false): string[] => {
+    const key = `${item.letters_key}:${allCenters ? '*' : item.center}`;
     if (declined.includes(key)) return declined;
     const next = [...declined, key];
     setDeclined(next);
@@ -79,14 +85,18 @@ export function SuggestionPanel({
     suggestMutation.mutate(nextDeclined);
   };
 
-  const handleAdd = async () => {
+  const handleAdd = async (loadNext = false) => {
     if (!csrfToken || !suggestion) return;
     setAdding(true);
     setError(null);
     try {
       await onAddSuggestion(suggestion.letters.join(','), suggestion.center);
-      appendDeclined(suggestion);
+      const nextDeclined = appendDeclined(suggestion, true);
       setSuggestion(null);
+      void queryClient.invalidateQueries({ queryKey: ['health'] });
+      if (loadNext) {
+        await suggestMutation.mutateAsync(nextDeclined).catch(() => undefined);
+      }
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Pelin lisäys epäonnistui');
     } finally {
@@ -94,10 +104,10 @@ export function SuggestionPanel({
     }
   };
 
-  const handleReject = () => {
+  const handleReject = (allCenters: boolean) => {
     if (!csrfToken || !suggestion) return;
     setError(null);
-    rejectMutation.mutate(suggestion);
+    rejectMutation.mutate({ item: suggestion, allCenters });
   };
 
   return (
@@ -146,12 +156,21 @@ export function SuggestionPanel({
             <div className="flex flex-wrap gap-2">
               <button
                 type="button"
-                onClick={() => void handleAdd()}
+                onClick={() => void handleAdd(false)}
                 disabled={loading}
                 className={adminButtonClass('sm')}
                 style={adminButtonStyle('primary')}
               >
                 Lisää peli
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleAdd(true)}
+                disabled={loading}
+                className={adminButtonClass('sm')}
+                style={adminButtonStyle('secondary', 'primary')}
+              >
+                Lisää ja seuraava
               </button>
               {onPreviewSuggestion && (
                 <button
@@ -168,12 +187,21 @@ export function SuggestionPanel({
               )}
               <button
                 type="button"
-                onClick={handleReject}
+                onClick={() => handleReject(false)}
                 disabled={loading}
                 className={adminButtonClass('sm')}
                 style={adminButtonStyle('danger')}
               >
-                Hylkää pysyvästi
+                Hylkää keskuskirjain
+              </button>
+              <button
+                type="button"
+                onClick={() => handleReject(true)}
+                disabled={loading}
+                className={adminButtonClass('sm')}
+                style={adminButtonStyle('danger')}
+              >
+                Hylkää koko yhdistelmä
               </button>
             </div>
           </div>

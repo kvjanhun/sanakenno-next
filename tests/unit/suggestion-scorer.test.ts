@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import {
+  buildGlobalLetterBalanceStats,
   buildRecentPenaltyStats,
   candidateReasons,
+  globalLetterBalancePenalty,
   letterOverlap,
   loadCuratedPangramQuality,
   neighborOverlap,
@@ -15,6 +17,8 @@ import {
   recentPenaltyFromStats,
   selectCandidatePool,
   setSuggestionQualityForTesting,
+  SIBLING_CENTER_REJECTION_PENALTY,
+  siblingRejectionPenalty,
   suggestionKey,
   WORD_COUNT_BANDS,
   wordCountBandFor,
@@ -216,6 +220,71 @@ describe('Admin Suggestion Scorer (Pure Unit Tests)', () => {
       );
       expect(fallbackPool).toHaveLength(1);
       expect(fallbackPool[0]!.grade).toBe('unreviewed');
+    });
+  });
+
+  describe('Sibling rejection & global letter balance scoring (Spec 57)', () => {
+    it('applies SIBLING_CENTER_REJECTION_PENALTY (45) only when another center of the same set was rejected', () => {
+      const rejected = new Set(['ehimnov']);
+      expect(SIBLING_CENTER_REJECTION_PENALTY).toBe(45);
+      expect(siblingRejectionPenalty('ehimnov', rejected)).toBe(45);
+      expect(siblingRejectionPenalty('aekmnos', rejected)).toBe(0);
+    });
+
+    it('penalizes over-represented rare letters (ö/d) and rewards under-represented common letters (a/s/k)', () => {
+      // Empty rotation returns 0
+      const emptyStats = buildGlobalLetterBalanceStats([]);
+      expect(globalLetterBalancePenalty(['a', 'e', 'i', 'k', 'l', 'n', 's'], 'a', emptyStats)).toBe(
+        0,
+      );
+
+      // Build skewed rotation dominated by ö and d, lacking a, k, s
+      const skewed = Array.from({ length: 20 }, () => ({
+        letters: 'd,ö,y,g,b,j,f',
+        center: 'ö',
+      }));
+      const stats = buildGlobalLetterBalanceStats(skewed);
+
+      const rarePenalty = globalLetterBalancePenalty(
+        ['d', 'ö', 'y', 'g', 'b', 'j', 'f'],
+        'ö',
+        stats,
+      );
+      const commonPenalty = globalLetterBalancePenalty(
+        ['a', 'e', 'i', 'k', 'l', 'n', 's'],
+        'a',
+        stats,
+      );
+
+      expect(rarePenalty).toBe(30); // capped at +30
+      expect(commonPenalty).toBeLessThan(0); // boost for under-represented letters
+      expect(commonPenalty).toBeGreaterThanOrEqual(-15); // bounded at -15
+
+      // candidateReasons includes balance reason when penalty < 0
+      const regularBand = WORD_COUNT_BANDS.find((b) => b.id === 'regular')!;
+      const reasons = candidateReasons(
+        {
+          letters: ['a', 'e', 'i', 'k', 'l', 'n', 's'],
+          letters_key: 'aeiklns',
+          center: 'a',
+          word_count: 34,
+          pangram_count: 1,
+          max_score: 100,
+          quality_grade: 'good',
+          quality_label: 'Hyvä pangrammilaatu',
+          score: 800,
+          overlaps: {
+            previous: { slot: 1, shared_letters: 0, shared_short_words: 0 },
+            next: { slot: 2, shared_letters: 0, shared_short_words: 0 },
+          },
+          variations: [],
+          reasons: [],
+        },
+        regularBand,
+        1,
+        commonPenalty,
+      );
+      expect(reasons).toContain('tasapainottaa harvinaisten kirjainten jakaumaa');
     });
   });
 });

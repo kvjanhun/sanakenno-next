@@ -41,6 +41,10 @@ export async function adminCheckSession() {
   );
 }
 
+export async function adminGetHealth() {
+  return unwrapRpcJson(await adminApiClient.api.health.$get(), 'Tilan haku epäonnistui');
+}
+
 export async function adminLogin(payload: { username: string; password: string }) {
   return unwrapJson<{ username: string; csrfToken: string }>(
     await adminApiClient.api.auth.login.$post({ json: payload }),
@@ -256,10 +260,15 @@ export async function adminRejectSuggestion(
   csrfToken: string,
   letters: string | string[],
   center: string,
+  rejectAllCenters?: boolean,
 ) {
   return unwrapRpcJson(
     await adminApiClient.api.admin['suggestion-rejections'].$post(
-      { json: { letters, center } },
+      {
+        json: rejectAllCenters
+          ? { letters, center: '*', reject_all_centers: true }
+          : { letters, center },
+      },
       { headers: csrfHeaders(csrfToken) },
     ),
     'Ehdotuksen hylkäys epäonnistui',
