@@ -2,3 +2,4 @@
 specs/
 dist/
 pnpm-lock.yaml
+packages/shared/src/version-history.json
