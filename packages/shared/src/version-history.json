@@ -2,31 +2,30 @@
   {
     "version": "2026.12.7",
     "date": "2026-12-21",
-    "changes": ["Julkinen Versiohistoria-ikkuna Asetukset-valikkoon"]
+    "changes": ["Versiohistoria Asetukset-valikkoon"]
   },
   {
     "version": "2026.12.6",
     "date": "2026-12-21",
     "changes": [
-      "Pelattujen ja ajastettujen kennojen sanalistat lukitaan sanakirjamuutoksilta",
-      "Täysi kenno -tilan ja pisteiden korjaukset arkistossa ja saavutuksissa"
+      "Aiempien kennojen sanalistat lukitaan sanakirjamuutoksilta",
+      "Korjauksia arkiston ja saavutusten pisteytykseen"
     ]
   },
   {
     "version": "2026.12.5",
     "date": "2026-12-21",
     "changes": [
-      "Apuvinkki sulkeutuu 8 sekunnissa ja näkyy enintään kerran päivässä",
-      "Pysyvä piilotusvalinta synkronoituu kaikille laitteille",
-      "Lyhyt \"Ei sanakirjassa\" -ilmoitus tuntemattomille sanoille"
+      "Apuvinkin ajastus ja pysyvä piilotusvalinta",
+      "Lyhennetty tuntemattoman sanan virheilmoitusta"
     ]
   },
   {
     "version": "2026.12.4",
     "date": "2026-12-20",
     "changes": [
-      "Pelattujen kennojen yhteenveto, vaikeustaso ja \"Seuraava pelaamaton\" -painike",
-      "Vinkki Avut-valikosta kolmen hylätyn arvauksen jälkeen"
+      "Arkistoon yhteenveto, vaikeustaso ja \"Seuraava pelaamaton\" -painike",
+      "Opastava vinkki apujen avaamisesta"
     ]
   },
   {
@@ -34,59 +33,56 @@
     "date": "2026-12-20",
     "changes": [
       "Uusi Sanataituri-taso (55 %) ja päivitetyt saavutusrajat",
-      "Vakaampi istunnon säilyminen pitkäaikaisessa käytössä",
-      "Harvinaisten epäsanojen karsinta sanakirjasta"
+      "Karsittu epäsanoja sanakirjasta",
+      "Parannettu istunnon pysyvyyttä"
     ]
   },
   {
     "version": "2026.12.2",
     "date": "2026-12-19",
-    "changes": [
-      "Ohut vilkkuva teemavärinen kursori sanasyötteeseen",
-      "Ohennetut reunaviivat, jakajat ja edistymispalkin tasomerkit"
-    ]
+    "changes": ["Muutettu kursorin tyyliä", "Viimeistelty käyttöliittymän reunaviivoja"]
   },
   {
     "version": "2026.12.1",
     "date": "2026-12-01",
     "changes": [
-      "Yhtenäiset painikkeiden ja korttien pyöristykset sekä tekstikontrastit",
-      "Selkeämpi näppäimistöfokuksen korostus"
+      "Yhtenäistetty painikkeiden ja korttien ulkoasua",
+      "Parannettu tekstikontrasteja ja näppäimistöfokusta"
     ]
   },
   {
     "version": "2026.11.7",
     "date": "2026-11-30",
     "changes": [
-      "Selkeämpi teemavalitsin ja yhdistetty lisätietokortti Asetuksissa",
-      "Seuraavan kennon laskuri Säännöissä ja sanamäärä (n/N sanaa) arkistossa",
-      "Sanakenno #N -otsikko jakotekstiin"
+      "Uudistettu teemavalitsin Asetuksissa",
+      "Seuraavan kennon laskuri Säännöissä ja sanamäärä arkistossa",
+      "Kennon numero mukaan jakotekstiin"
     ]
   },
   {
     "version": "2026.11.6",
     "date": "2026-11-23",
     "changes": [
-      "Avut, paljastetut kennot ja laitteen teema synkronoituvat laitteiden välillä",
-      "Kennon näppäimistöohjaus, pitkien sanojen skaalaus ja yhdysmerkkimuodot",
-      "Tarkempi aktiivinen peliaika ja iOS Safari -ikkunakorjaus"
+      "Avut, paljastetut kennot ja teema synkronoituvat laitteiden välillä",
+      "Kennon näppäimistöohjaus ja pitkien sanojen skaalaus",
+      "Tarkempi peliajan laskenta ja ulkoasukorjauksia"
     ]
   },
   {
     "version": "2026.11.5",
     "date": "2026-11-17",
     "changes": [
-      "Ladatun kennon pelaaminen ilman internetyhteyttä",
+      "Ladatun kennon pelaaminen ilman verkkoyhteyttä",
       "Synkronoinnin yhteystila Asetuksissa",
-      "Nipistyszoomaus sallittu ilman tahatonta kenttäzoomia"
+      "Sivun nipistyszoomaus sallittu"
     ]
   },
   {
     "version": "2026.11.4",
     "date": "2026-11-16",
     "changes": [
-      "Saavutus-, kirjain- ja avuitta-ilmoitukset yhtenäiseen palkkiin",
-      "Jakopainike pysyy käytettävissä täyden kennon jälkeen"
+      "Yhtenäinen ilmoituspalkki pelin ilmoituksille",
+      "Jakopainike käytettävissä täyden kennon jälkeen"
     ]
   },
   {
@@ -101,18 +97,15 @@
   {
     "version": "2026.11.2",
     "date": "2026-11-09",
-    "changes": [
-      "Tarkempi yhdistettyjen laitteiden määrä ilman tuplaistuntoja",
-      "Selkeytetyt saavutusten kuvaukset ja yksiköt"
-    ]
+    "changes": ["Parannettu synkronointia", "Selkeytetty saavutusten kuvauksia"]
   },
   {
     "version": "2026.11.1",
     "date": "2026-11-08",
     "changes": [
-      "Uudistettu versio julkaistu osoitteessa sanakenno.fi",
-      "Vaiheittaiset avut, täysleveä edistymispalkki ja kalenteriarkisto",
-      "Pelaajasaavutukset, yhdysmerkkisanat ja siivottu Kotuksen sanakirja"
+      "Uudistettu Sanakenno julkaistu osoitteessa sanakenno.fi",
+      "Vaiheittaiset avut, uusi edistymispalkki ja kalenteriarkisto",
+      "Pelaajasaavutukset, yhdysmerkkisanat ja päivitetty sanakirja"
     ]
   }
 ]
