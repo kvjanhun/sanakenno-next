@@ -174,8 +174,8 @@ export async function recomputeActivePuzzlesAffectedByWordsAsync(
       chunk.map(async (row) => {
         const computed = computePuzzle(row.letters, row.center, blockedWords, extraWords);
         const computedJson = JSON.stringify(computed);
-        await runSingleWriteWithRetry(() =>
-          db
+        await runSingleWriteWithRetry(() => {
+          let query = db
             .updateTable('puzzles')
             .set({
               max_score: computed.max_score,
@@ -185,9 +185,12 @@ export async function recomputeActivePuzzlesAffectedByWordsAsync(
               updated_at: sql`datetime('now')`,
             })
             .where('slot', '=', row.slot)
-            .where('is_active', '=', 1)
-            .execute(),
-        );
+            .where('is_active', '=', 1);
+          if (skipFrozen) {
+            query = query.where('frozen_at', 'is', null);
+          }
+          return query.execute();
+        });
       }),
     );
   }

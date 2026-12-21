@@ -188,6 +188,16 @@ export function pullAndMergeData(payload: SyncPayload, onPushPreferences: () => 
   let changed = false;
   const localStats = loadFromStorage<PlayerStats>(STATS_STORAGE_KEY) ?? emptyStats();
 
+  // Hydrate remote revealed flags first so stats merging respects cross-device reveals
+  if (payload.puzzle_states) {
+    for (const serverState of payload.puzzle_states) {
+      if (serverState.revealed && !isPuzzleRevealed(serverState.puzzle_number)) {
+        setRawStorage(revealedKey(serverState.puzzle_number), 'true');
+        changed = true;
+      }
+    }
+  }
+
   // Merge stats
   const mergedRecords = [...localStats.records];
   let statsChanged = false;
@@ -235,10 +245,6 @@ export function pullAndMergeData(payload: SyncPayload, onPushPreferences: () => 
     for (const serverState of payload.puzzle_states) {
       const stateRevealed =
         Boolean(serverState.revealed) || isPuzzleRevealed(serverState.puzzle_number);
-      if (serverState.revealed && !isPuzzleRevealed(serverState.puzzle_number)) {
-        setRawStorage(revealedKey(serverState.puzzle_number), 'true');
-        changed = true;
-      }
       const key = puzzleStateKey(serverState.puzzle_number);
       const raw = getRawStorage(key);
       const remoteElapsedMs = statsByPuzzle.get(serverState.puzzle_number);

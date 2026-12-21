@@ -299,6 +299,63 @@ describe('sync-reconcile active elapsed_ms rebasing', () => {
     expect(rec52).toMatchObject({ best_score: 10, best_rank: 'Hyvä alku', words_found: 2 });
   });
 
+  it('hydrates remote revealed flags before merging stats records so lowered server max_score does not promote rank on a cross-device revealed puzzle', () => {
+    saveToStorage<PlayerStats>(STATS_STORAGE_KEY, {
+      version: 1,
+      records: [
+        {
+          puzzle_number: 53,
+          date: '2026-04-06',
+          best_rank: 'Ällistyttävä',
+          best_score: 80,
+          max_score: 100,
+          words_found: 12,
+          hints_used: 0,
+          elapsed_ms: 40_000,
+        },
+      ],
+    });
+
+    const changed = pullAndMergeData(
+      {
+        stats: {
+          version: 1,
+          records: [
+            {
+              puzzle_number: 53,
+              date: '2026-04-06',
+              best_rank: 'Ällistyttävä',
+              best_score: 80,
+              max_score: 80,
+              words_found: 12,
+              hints_used: 0,
+              elapsed_ms: 40_000,
+            },
+          ],
+        },
+        puzzle_states: [
+          {
+            puzzle_number: 53,
+            found_words: Array.from({ length: 12 }, (_, i) => `sana${i}`),
+            score: 80,
+            hints_unlocked: [],
+            started_at: 1000,
+            total_paused_ms: 0,
+            score_before_hints: null,
+            revealed: true,
+          },
+        ],
+      },
+      vi.fn(),
+    );
+
+    expect(changed).toBe(true);
+    expect(isPuzzleRevealed(53)).toBe(true);
+    const updated = loadFromStorage<PlayerStats>(STATS_STORAGE_KEY);
+    const rec53 = updated?.records.find((r) => r.puzzle_number === 53);
+    expect(rec53).toMatchObject({ max_score: 80, best_score: 80, best_rank: 'Ällistyttävä' });
+  });
+
   it('recalculates and persists true score in useGameStore.loadState when merged foundWords are all valid but saved score is stale', async () => {
     const fixedNow = Date.UTC(2026, 11, 21, 10, 0, 0);
     vi.useFakeTimers({ toFake: ['Date'] });
