@@ -2,13 +2,14 @@
   {
     "version": "2026.12.7",
     "date": "2026-12-21",
-    "changes": ["Versiohistoria Asetukset-valikkoon"]
+    "changes": [
+      "Versiohistoria Asetukset-valikkoon"
+    ]
   },
   {
     "version": "2026.12.6",
     "date": "2026-12-21",
     "changes": [
-      "Aiempien kennojen sanalistat lukitaan sanakirjamuutoksilta",
       "Korjauksia arkiston ja saavutusten pisteytykseen"
     ]
   },
@@ -16,16 +17,15 @@
     "version": "2026.12.5",
     "date": "2026-12-21",
     "changes": [
-      "Apuvinkin ajastus ja pysyvä piilotusvalinta",
-      "Lyhennetty tuntemattoman sanan virheilmoitusta"
+      "Apukehotteen parannuksia"
     ]
   },
   {
     "version": "2026.12.4",
     "date": "2026-12-20",
     "changes": [
-      "Arkistoon yhteenveto, vaikeustaso ja \"Seuraava pelaamaton\" -painike",
-      "Opastava vinkki apujen avaamisesta"
+      "Arkiston parannuksia",
+      "Kehote apujen käyttöön"
     ]
   },
   {
@@ -33,56 +33,54 @@
     "date": "2026-12-20",
     "changes": [
       "Uusi Sanataituri-taso (55 %) ja päivitetyt saavutusrajat",
-      "Karsittu epäsanoja sanakirjasta",
       "Parannettu istunnon pysyvyyttä"
     ]
   },
   {
     "version": "2026.12.2",
     "date": "2026-12-19",
-    "changes": ["Muutettu kursorin tyyliä", "Viimeistelty käyttöliittymän reunaviivoja"]
+    "changes": [
+      "Muutettu kursorin tyyliä",
+      "Viimeistelty käyttöliittymän reunaviivoja"
+    ]
   },
   {
     "version": "2026.12.1",
     "date": "2026-12-01",
     "changes": [
-      "Yhtenäistetty painikkeiden ja korttien ulkoasua",
-      "Parannettu tekstikontrasteja ja näppäimistöfokusta"
+      "Yhtenäistetty pelin ulkoasua",
+      "Parannettu tekstikontrasteja"
     ]
   },
   {
     "version": "2026.11.7",
     "date": "2026-11-30",
     "changes": [
-      "Uudistettu teemavalitsin Asetuksissa",
-      "Seuraavan kennon laskuri Säännöissä ja sanamäärä arkistossa",
-      "Kennon numero mukaan jakotekstiin"
+      "Pieniä ulkoasu- ja ominaisuusparannuksia"
     ]
   },
   {
     "version": "2026.11.6",
     "date": "2026-11-23",
     "changes": [
-      "Avut, paljastetut kennot ja teema synkronoituvat laitteiden välillä",
-      "Kennon näppäimistöohjaus ja pitkien sanojen skaalaus",
-      "Tarkempi peliajan laskenta ja ulkoasukorjauksia"
+      "Parannettu laitteiden välistä synkronointia",
+      "Tarkempi peliajan laskenta",
+      "Ulkoasuparannuksia"
     ]
   },
   {
     "version": "2026.11.5",
     "date": "2026-11-17",
     "changes": [
-      "Ladatun kennon pelaaminen ilman verkkoyhteyttä",
-      "Synkronoinnin yhteystila Asetuksissa",
-      "Sivun nipistyszoomaus sallittu"
+      "Parannettu PWA-tuki ja offline-peli",
+      "Synkronoinnin status Asetuksissa"
     ]
   },
   {
     "version": "2026.11.4",
     "date": "2026-11-16",
     "changes": [
-      "Yhtenäinen ilmoituspalkki pelin ilmoituksille",
-      "Jakopainike käytettävissä täyden kennon jälkeen"
+      "Ilmoitukset etenemisestä ja saavutuksista"
     ]
   },
   {
@@ -90,22 +88,24 @@
     "date": "2026-11-11",
     "changes": [
       "Laitteiden yhdistäminen 6-numeroisella koodilla",
-      "Tietosuojaosio Asetukset-valikkoon",
-      "Parannetut suomenkieliset sanapäätevihjeet"
+      "Tietosuojaosio Asetukset-valikkoon"
     ]
   },
   {
     "version": "2026.11.2",
     "date": "2026-11-09",
-    "changes": ["Parannettu synkronointia", "Selkeytetty saavutusten kuvauksia"]
+    "changes": [
+      "Parannettu synkronointia",
+      "Selkeytetty saavutusten kuvauksia"
+    ]
   },
   {
     "version": "2026.11.1",
     "date": "2026-11-08",
     "changes": [
-      "Uudistettu Sanakenno julkaistu osoitteessa sanakenno.fi",
-      "Vaiheittaiset avut, uusi edistymispalkki ja kalenteriarkisto",
-      "Pelaajasaavutukset, yhdysmerkkisanat ja päivitetty sanakirja"
+      "Pilveen muuttanut Sanakenno julkaistu osoitteessa sanakenno.fi.",
+      "Uudelleen suunnitellut avut",
+      "Saavutukset"
     ]
   }
 ]
