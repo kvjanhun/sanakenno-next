@@ -43,7 +43,7 @@ export function VersionHistoryModal({
         </span>
       }
     >
-      <div className="space-y-4">
+      <div className="space-y-5">
         {MONTH_GROUPS.map((group) => (
           <section key={`${group.year}-${group.month}`} className="space-y-2">
             <h3
@@ -53,12 +53,12 @@ export function VersionHistoryModal({
               {group.label}
             </h3>
 
-            <div className="space-y-2">
+            <div className="space-y-2.5">
               {group.entries.map((entry) => (
                 <article
                   key={entry.version}
                   data-testid={`version-entry-${entry.version}`}
-                  className="p-3 rounded-xl space-y-1.5"
+                  className="px-3 py-2.5 rounded-xl"
                   style={{ backgroundColor: 'var(--color-bg-secondary)' }}
                 >
                   <div className="flex items-center justify-between gap-2">
@@ -81,16 +81,9 @@ export function VersionHistoryModal({
                     </time>
                   </div>
 
-                  <h4
-                    className="text-xs font-semibold m-0 leading-snug"
-                    style={{ color: 'var(--color-text-primary)' }}
-                  >
-                    {entry.title}
-                  </h4>
-
                   <ul
-                    className="list-disc m-0 pl-4 space-y-1 text-[11.5px] leading-relaxed"
-                    style={{ color: 'var(--color-text-secondary)' }}
+                    className="list-disc m-0 mt-2.5 pl-4 space-y-0.5 text-xs leading-snug marker:text-[var(--color-text-tertiary)]"
+                    style={{ color: 'var(--color-text-primary)' }}
                   >
                     {entry.changes.map((change, idx) => (
                       <li key={idx}>{change}</li>

@@ -35,12 +35,11 @@ describe('Version History & Unpadded CalVer Helpers', () => {
   });
 
   it('rejects malformed CalVer strings, date mismatches, duplicates, gaps, and out-of-order entries', () => {
-    const makeEntry = (
-      version: string,
-      date: string,
-      title = 'Julkaisu',
-      changes = ['Parannus.'],
-    ) => ({ version, date, title, changes });
+    const makeEntry = (version: string, date: string, changes = ['Parannus']) => ({
+      version,
+      date,
+      changes,
+    });
 
     // Empty list
     expect(() => validateVersionHistory([])).toThrow();
@@ -97,9 +96,9 @@ describe('Version History & Unpadded CalVer Helpers', () => {
     ).toThrow();
 
     // Changes count outside 1..3
-    expect(() => validateVersionHistory([makeEntry('2026.12.1', '2026-12-10', 'T', [])])).toThrow();
+    expect(() => validateVersionHistory([makeEntry('2026.12.1', '2026-12-10', [])])).toThrow();
     expect(() =>
-      validateVersionHistory([makeEntry('2026.12.1', '2026-12-10', 'T', ['1', '2', '3', '4'])]),
+      validateVersionHistory([makeEntry('2026.12.1', '2026-12-10', ['1', '2', '3', '4'])]),
     ).toThrow();
   });
 });
