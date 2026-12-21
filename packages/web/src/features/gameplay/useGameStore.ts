@@ -2,7 +2,6 @@ import { create } from 'zustand';
 import {
   buildShareText,
   getHelsinkiDateString,
-  isLikelyInflectedGuess,
   isPangram,
   rankForScore,
   recalcScore,
@@ -185,9 +184,6 @@ export const useGameStore = create<GameState>()((set, get) => ({
             useUiStore.getState().viewingPuzzleDate ?? fresh.puzzle.date ?? getHelsinkiDateString(),
         });
       }
-      const msg = isLikelyInflectedGuess(normalized, fresh.foundWords)
-        ? 'Ei sanakirjassa — vain perusmuodot kelpaavat'
-        : 'Ei sanakirjassa';
       const ui = useUiStore.getState();
       const fails = ui.recordFailedGuess();
       const visibleHintsUnlocked = filterVisibleHintIds(fresh.hintsUnlocked);
@@ -202,7 +198,7 @@ export const useGameStore = create<GameState>()((set, get) => ({
       if (shouldNudge) {
         ui.showHintNudge({ recordDate: todayHelsinki });
       }
-      return rejectWord(msg);
+      return rejectWord('Ei sanakirjassa');
     }
 
     const freshValidLetters = fresh.allLetters();

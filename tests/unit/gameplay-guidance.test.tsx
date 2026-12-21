@@ -116,7 +116,7 @@ describe('Spec 55 inflection heuristic & difficulty band labels', () => {
   });
 });
 
-describe('Spec 55 & 60 gameplay inflection feedback & hint discovery pop-up bubble', () => {
+describe('Gameplay rejection feedback & hint discovery pop-up bubble', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-12-21T10:00:00.000Z'));
@@ -142,7 +142,7 @@ describe('Spec 55 & 60 gameplay inflection feedback & hint discovery pop-up bubb
     vi.useRealTimers();
   });
 
-  it('shows inflection rejection copy while still logging failed guesses to telemetry', async () => {
+  it('shows concise Ei sanakirjassa copy for likely-inflected guesses while still logging failed guesses to telemetry', async () => {
     const puzzle = await buildSamplePuzzle(7);
     await useGameStore.getState().loadPuzzle(puzzle);
 
@@ -151,7 +151,7 @@ describe('Spec 55 & 60 gameplay inflection feedback & hint discovery pop-up bubb
     expect(useGameStore.getState().foundWords.has('kana')).toBe(true);
 
     await typeAndSubmit('kanan');
-    expect(useUiStore.getState().message).toBe('Ei sanakirjassa — vain perusmuodot kelpaavat');
+    expect(useUiStore.getState().message).toBe('Ei sanakirjassa');
     expect(useUiStore.getState().messageType).toBe('error');
     expect(mockPostFailedGuess).toHaveBeenCalledTimes(1);
     expect(mockPostFailedGuess).toHaveBeenCalledWith(expect.objectContaining({ word: 'kanan' }));
