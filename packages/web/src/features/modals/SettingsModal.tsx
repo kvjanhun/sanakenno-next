@@ -393,7 +393,7 @@ export function SettingsModal({
               />
             </a>
             <a
-              href="https://github.com/kvjanhun/sanakenno-next"
+              href="https://github.com/kvjanhun/sanakenno.fi"
               target="_blank"
               rel="noopener noreferrer"
               className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg border text-xs font-medium no-underline transition-opacity hover:opacity-85 focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"

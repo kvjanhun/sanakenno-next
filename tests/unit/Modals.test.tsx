@@ -228,7 +228,9 @@ describe('SettingsModal, ModalShell native <dialog>, and live OS theme reactivit
     const details = summary!.closest('details')!;
     expect(footerCard).toContainElement(details);
     expect(footerCard).toContainElement(screen.getByRole('link', { name: 'erez.ac' }));
-    expect(footerCard).toContainElement(screen.getByRole('link', { name: 'GitHub' }));
+    const githubLink = screen.getByRole('link', { name: 'GitHub' });
+    expect(footerCard).toContainElement(githubLink);
+    expect(githubLink).toHaveAttribute('href', 'https://github.com/kvjanhun/sanakenno.fi');
     expect(details.open).toBe(false);
 
     fireEvent.click(summary!);

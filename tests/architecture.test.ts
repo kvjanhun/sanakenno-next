@@ -326,7 +326,7 @@ describe('Architectural Fitness Guardrails', () => {
     }
   });
 
-  it('validates .agent/skills/*/SKILL.md frontmatter and absence of retired test:e2e references', () => {
+  it('validates .agent/skills/*/SKILL.md frontmatter and absence of retired test:e2e or /sanakenno-next references', () => {
     const skillsDir = path.join(ROOT, '.agent/skills');
     const entries = fs
       .readdirSync(skillsDir, { withFileTypes: true })
@@ -343,6 +343,10 @@ describe('Architectural Fitness Guardrails', () => {
       expect(content, `${entry.name}/SKILL.md must not reference retired test:e2e`).not.toContain(
         'test:e2e',
       );
+      expect(
+        content,
+        `${entry.name}/SKILL.md must not reference retired /sanakenno-next path`,
+      ).not.toContain('/sanakenno-next');
     }
   });
 });

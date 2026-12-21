@@ -1,11 +1,11 @@
 # Sanakenno 2.0 — Project Map
 
-High-level map of what exists in `sanakenno-next` and core domain invariants.
+High-level map of what exists in `sanakenno.fi` and core domain invariants.
 
 ## Workspace Layout
 
 ```text
-sanakenno-next/
+sanakenno.fi/
   AGENTS.md                  # Agent-first operating rules & 1-Screen Curation Brief mandate
   OPEN_SOURCE_LICENSES.md    # Comprehensive open source & open data license attribution
   PROJECT_MAP.md             # Current architecture & domain invariants
