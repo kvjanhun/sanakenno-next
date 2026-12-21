@@ -48,7 +48,9 @@ async function readPlayerPreferences(
 }
 
 /**
- * Upsert player preferences using last-write-wins by `updated_at`.
+ * Upsert player preferences using last-write-wins by `updated_at`,
+ * while merging `hintNudgeDismissed` monotonically so a theme update
+ * from a stale or older client never clears a saved opt-out.
  */
 export async function upsertPlayerPreferences(
   db: Kysely<Database>,
@@ -56,20 +58,42 @@ export async function upsertPlayerPreferences(
   incoming: PlayerPreferences,
 ): Promise<{ status: 'synced' | 'kept'; preferences: PlayerPreferences }> {
   const existing = await readPlayerPreferences(db, playerId);
+  const mergedDismissed =
+    Boolean(existing?.hintNudgeDismissed) || Boolean(incoming.hintNudgeDismissed);
+
   if (existing && Date.parse(existing.updated_at) > Date.parse(incoming.updated_at)) {
+    if (mergedDismissed && !existing.hintNudgeDismissed) {
+      const merged: PlayerPreferences = { ...existing, hintNudgeDismissed: true };
+      await db
+        .updateTable('players')
+        .set({
+          preferences: JSON.stringify(merged),
+          updated_at: sql<string>`datetime('now')`,
+        })
+        .where('id', '=', playerId)
+        .execute();
+      return { status: 'synced', preferences: merged };
+    }
     return { status: 'kept', preferences: existing };
+  }
+
+  const merged: PlayerPreferences = { ...incoming };
+  if (mergedDismissed) {
+    merged.hintNudgeDismissed = true;
+  } else {
+    delete merged.hintNudgeDismissed;
   }
 
   await db
     .updateTable('players')
     .set({
-      preferences: JSON.stringify(incoming),
+      preferences: JSON.stringify(merged),
       updated_at: sql<string>`datetime('now')`,
     })
     .where('id', '=', playerId)
     .execute();
 
-  return { status: 'synced', preferences: incoming };
+  return { status: 'synced', preferences: merged };
 }
 
 /**

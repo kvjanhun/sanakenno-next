@@ -42,6 +42,7 @@ export type ThemePreference = 'light' | 'dark' | 'system';
 export interface PlayerPreferences {
   themeId?: ThemeId;
   themePreference?: ThemePreference;
+  hintNudgeDismissed?: boolean;
   updated_at: string;
 }
 

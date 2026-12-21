@@ -8,10 +8,29 @@ import {
 } from '../../packages/shared/src/index.js';
 import { hashWord } from '../../packages/web/src/features/gameplay/hash.js';
 import { HintPanels } from '../../packages/web/src/features/gameplay/HintPanels.js';
+import {
+  HINT_NUDGE_DISMISSED_KEY,
+  HINT_NUDGE_LAST_SHOWN_DATE_KEY,
+  loadFromStorage,
+  puzzleStateKey,
+  saveToStorage,
+} from '../../packages/web/src/features/gameplay/storage.js';
 import { useGameStore } from '../../packages/web/src/features/gameplay/useGameStore.js';
-import { useUiStore } from '../../packages/web/src/features/gameplay/useUiStore.js';
+import {
+  HINT_NUDGE_AUTO_DISMISS_MS,
+  useUiStore,
+} from '../../packages/web/src/features/gameplay/useUiStore.js';
+import {
+  applyServerPreferences,
+  buildLocalPreferences,
+  PREFERENCES_UPDATED_AT_KEY,
+} from '../../packages/web/src/features/player-sync/sync-reconcile.js';
+import { useAuthStore } from '../../packages/web/src/features/player-sync/useAuthStore.js';
 
 const mockPostFailedGuess = vi.fn();
+const mockPostPlayerAuthInit = vi.fn();
+const mockPostPlayerTransferUse = vi.fn();
+const mockPostSyncPreferences = vi.fn();
 
 vi.mock('../../packages/web/src/api/client.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../packages/web/src/api/client.js')>();
@@ -20,6 +39,10 @@ vi.mock('../../packages/web/src/api/client.js', async (importOriginal) => {
     postFailedGuess: (payload: unknown) => mockPostFailedGuess(payload),
     postWordFind: vi.fn(),
     postAchievement: vi.fn(),
+    postPlayerAuthInit: () => mockPostPlayerAuthInit(),
+    postPlayerTransferUse: (payload: unknown, token: unknown) =>
+      mockPostPlayerTransferUse(payload, token),
+    postSyncPreferences: (token: unknown, prefs: unknown) => mockPostSyncPreferences(token, prefs),
   };
 });
 
@@ -93,15 +116,29 @@ describe('Spec 55 inflection heuristic & difficulty band labels', () => {
   });
 });
 
-describe('Spec 55 gameplay inflection feedback & hint discovery pop-up bubble', () => {
+describe('Spec 55 & 60 gameplay inflection feedback & hint discovery pop-up bubble', () => {
   beforeEach(() => {
     vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-21T10:00:00.000Z'));
     window.localStorage.clear();
     mockPostFailedGuess.mockReset();
+    mockPostPlayerAuthInit.mockReset();
+    mockPostPlayerTransferUse.mockReset();
+    mockPostSyncPreferences.mockReset().mockResolvedValue(undefined);
+    useAuthStore.setState({
+      isLoggedIn: false,
+      playerId: null,
+      playerKey: null,
+      isLinked: false,
+      sessionCount: 1,
+      isLoading: false,
+      error: null,
+    });
     useGameStore.getState().reset();
   });
 
   afterEach(() => {
+    vi.restoreAllMocks();
     vi.useRealTimers();
   });
 
@@ -125,7 +162,7 @@ describe('Spec 55 gameplay inflection feedback & hint discovery pop-up bubble', 
     expect(mockPostFailedGuess).toHaveBeenCalledTimes(2);
   });
 
-  it('shows the one-time hint nudge bubble immediately on 3rd consecutive failure without touching MessageBar', async () => {
+  it('shows the hint nudge on 3rd consecutive failure, auto-dismisses after 8s, and caps at once per Helsinki day across reloads and puzzle switches', async () => {
     const puzzle = await buildSamplePuzzle(7);
     await useGameStore.getState().loadPuzzle(puzzle);
 
@@ -135,37 +172,66 @@ describe('Spec 55 gameplay inflection feedback & hint discovery pop-up bubble', 
 
     await typeAndSubmit('kaaa');
     await typeAndSubmit('kaee');
-    expect(useUiStore.getState().hintNudgeShown).toBe(false);
     expect(useUiStore.getState().hintNudgeVisible).toBe(false);
+    expect(useUiStore.getState().hintNudgeLastShownDate).toBeNull();
 
     await typeAndSubmit('kaii');
-    expect(useUiStore.getState().hintNudgeShown).toBe(true);
     expect(useUiStore.getState().hintNudgeVisible).toBe(true);
+    expect(useUiStore.getState().hintNudgeLastShownDate).toBe('2026-12-21');
+    expect(loadFromStorage<string>(HINT_NUDGE_LAST_SHOWN_DATE_KEY)).toBe('2026-12-21');
     expect(useUiStore.getState().message).toBe('Ei sanakirjassa');
     expect(useGameStore.getState().hintsUnlocked.size).toBe(0);
     expect(useUiStore.getState().hintsHidden).toBe(true);
 
-    // MessageBar timer clears rejection message without touching the bubble
+    // MessageBar clears at 2s; bubble stays visible until 8000ms
     vi.advanceTimersByTime(2000);
     expect(useUiStore.getState().message).toBe('');
     expect(useUiStore.getState().hintNudgeVisible).toBe(true);
 
-    // Accepting a valid word hides the bubble and resets streak, but keeps hintNudgeShown true for this puzzle
-    await typeAndSubmit('kala');
-    expect(useUiStore.getState().consecutiveFailedGuesses).toBe(0);
+    vi.advanceTimersByTime(HINT_NUDGE_AUTO_DISMISS_MS - 2001);
+    expect(useUiStore.getState().hintNudgeVisible).toBe(true);
+    vi.advanceTimersByTime(1);
     expect(useUiStore.getState().hintNudgeVisible).toBe(false);
-    expect(useUiStore.getState().hintNudgeShown).toBe(true);
 
-    // Does not re-trigger in the same puzzle
+    // Switching puzzle on the same Helsinki day does NOT re-trigger
+    await useGameStore.getState().loadPuzzle(await buildSamplePuzzle(8));
+    await typeAndSubmit('kana');
     await typeAndSubmit('kaaa');
     await typeAndSubmit('kaee');
     await typeAndSubmit('kaii');
     expect(useUiStore.getState().hintNudgeVisible).toBe(false);
 
-    // Switching puzzle resets both flags
-    await useGameStore.getState().loadPuzzle(await buildSamplePuzzle(8));
+    // Simulated PWA close/reopen on the same Helsinki day preserves localStorage cooldown
+    useGameStore.getState().reset();
+    await useGameStore.getState().loadPuzzle(await buildSamplePuzzle(9));
+    await typeAndSubmit('kana');
+    await typeAndSubmit('kaaa');
+    await typeAndSubmit('kaee');
+    await typeAndSubmit('kaii');
+    expect(useUiStore.getState().hintNudgeVisible).toBe(false);
+
+    // Next Helsinki day (2026-12-22 00:05 EET = 2026-12-21T22:05:00Z) becomes eligible again
+    vi.setSystemTime(new Date('2026-12-21T22:05:00.000Z'));
+    useGameStore.getState().reset();
+    await useGameStore.getState().loadPuzzle(await buildSamplePuzzle(10));
+    await typeAndSubmit('kana');
+    await typeAndSubmit('kaaa');
+    await typeAndSubmit('kaee');
+    await typeAndSubmit('kaii');
+    expect(useUiStore.getState().hintNudgeVisible).toBe(true);
+    expect(useUiStore.getState().hintNudgeLastShownDate).toBe('2026-12-22');
+
+    // Accepting a valid word hides the bubble immediately, resets the streak, and cancels the 8s timer
+    vi.advanceTimersByTime(5000);
+    await typeAndSubmit('kala');
     expect(useUiStore.getState().consecutiveFailedGuesses).toBe(0);
-    expect(useUiStore.getState().hintNudgeShown).toBe(false);
+    expect(useUiStore.getState().hintNudgeVisible).toBe(false);
+
+    // Re-showing proves the previous 5s-elapsed timer was cancelled (still visible at +4s)
+    useUiStore.getState().showHintNudge();
+    vi.advanceTimersByTime(4000);
+    expect(useUiStore.getState().hintNudgeVisible).toBe(true);
+    vi.advanceTimersByTime(4000);
     expect(useUiStore.getState().hintNudgeVisible).toBe(false);
   });
 
@@ -176,7 +242,7 @@ describe('Spec 55 gameplay inflection feedback & hint discovery pop-up bubble', 
     await typeAndSubmit('kaee');
     await typeAndSubmit('kaii');
     expect(useUiStore.getState().hintNudgeVisible).toBe(false);
-    expect(useUiStore.getState().hintNudgeShown).toBe(false);
+    expect(useUiStore.getState().hintNudgeLastShownDate).toBeNull();
 
     // Hints deck already open
     await useGameStore.getState().loadPuzzle(await buildSamplePuzzle(8));
@@ -207,8 +273,12 @@ describe('Spec 55 gameplay inflection feedback & hint discovery pop-up bubble', 
     expect(useUiStore.getState().hintNudgeVisible).toBe(false);
   });
 
-  it('renders HintPanels pop-up bubble, opens hints without unlocking on CTA, and dismisses cleanly', () => {
+  it('renders HintPanels pop-up bubble with opt-out checkbox, opens hints without unlocking on CTA, and permanently suppresses on opt-out', async () => {
     const onUnlock = vi.fn();
+    const syncSpy = vi.fn().mockResolvedValue(undefined);
+    const originalSyncPrefs = useAuthStore.getState().syncPreferences;
+    useAuthStore.setState({ syncPreferences: syncSpy });
+
     const hintData = deriveHintData(
       {
         word_count: 4,
@@ -221,25 +291,191 @@ describe('Spec 55 gameplay inflection feedback & hint discovery pop-up bubble', 
       new Set(['a', 'e', 'i', 'k', 'l', 'n', 's']),
     );
 
-    useUiStore.setState({ hintsHidden: true, hintNudgeVisible: true, hintNudgeShown: true });
-    render(<HintPanels hintsUnlocked={new Set()} onUnlock={onUnlock} hintData={hintData} />);
+    try {
+      useUiStore.setState({ hintsHidden: true });
+      act(() => {
+        useUiStore.getState().showHintNudge();
+      });
+      render(<HintPanels hintsUnlocked={new Set()} onUnlock={onUnlock} hintData={hintData} />);
 
-    expect(screen.getByTestId('hint-nudge-bubble')).toBeInTheDocument();
-    expect(screen.getByText('Jumissa?')).toBeInTheDocument();
+      expect(screen.getByTestId('hint-nudge-bubble')).toBeInTheDocument();
+      expect(screen.getByText('Jumissa?')).toBeInTheDocument();
+      expect(screen.getByLabelText('Selvä, älä näytä uudelleen.')).toBeInTheDocument();
 
-    // Dismiss button hides bubble without opening hints or unlocking anything
-    fireEvent.click(screen.getByRole('button', { name: 'Sulje vinkki' }));
+      // Dismiss button hides bubble and cancels pending auto-dismiss timer without opting out
+      vi.advanceTimersByTime(5000);
+      fireEvent.click(screen.getByRole('button', { name: 'Sulje vinkki' }));
+      expect(useUiStore.getState().hintNudgeVisible).toBe(false);
+      expect(useUiStore.getState().hintNudgeDismissed).toBe(false);
+      expect(useUiStore.getState().hintsHidden).toBe(true);
+      expect(onUnlock).not.toHaveBeenCalled();
+
+      // Re-show -> old 5s timer was cancelled, so advancing 4s keeps the fresh bubble visible
+      act(() => {
+        useUiStore.getState().showHintNudge();
+      });
+      act(() => {
+        vi.advanceTimersByTime(4000);
+      });
+      expect(useUiStore.getState().hintNudgeVisible).toBe(true);
+
+      // Click CTA -> opens hints deck, cancels auto-dismiss timer, without forfeiting milestones or opting out
+      fireEvent.click(screen.getByRole('button', { name: 'Avaa avut' }));
+      expect(useUiStore.getState().hintsHidden).toBe(false);
+      expect(useUiStore.getState().hintNudgeVisible).toBe(false);
+      expect(useUiStore.getState().hintNudgeDismissed).toBe(false);
+      expect(onUnlock).not.toHaveBeenCalled();
+
+      // Re-collapse and show again -> advancing 5s proves CTA cancelled the prior 4s-remaining timer
+      act(() => {
+        useUiStore.getState().setHintsHidden(true);
+        useUiStore.getState().showHintNudge();
+      });
+      act(() => {
+        vi.advanceTimersByTime(5000);
+      });
+      expect(useUiStore.getState().hintNudgeVisible).toBe(true);
+
+      // Check "Selvä, älä näytä uudelleen." -> permanent opt-out + sync + immediate close
+      fireEvent.click(screen.getByTestId('hint-nudge-opt-out'));
+
+      expect(useUiStore.getState().hintNudgeVisible).toBe(false);
+      expect(useUiStore.getState().hintNudgeDismissed).toBe(true);
+      expect(loadFromStorage<boolean>(HINT_NUDGE_DISMISSED_KEY)).toBe(true);
+      expect(loadFromStorage<string>(PREFERENCES_UPDATED_AT_KEY)).toBeTruthy();
+      expect(buildLocalPreferences().hintNudgeDismissed).toBe(true);
+      expect(syncSpy).toHaveBeenCalledTimes(1);
+      expect(onUnlock).not.toHaveBeenCalled();
+
+      // Next day after simulated PWA reopen: permanently suppressed
+      vi.setSystemTime(new Date('2026-12-22T10:00:00.000Z'));
+      useGameStore.getState().reset();
+      await useGameStore.getState().loadPuzzle(await buildSamplePuzzle(11));
+      await typeAndSubmit('kana');
+      await typeAndSubmit('kaaa');
+      await typeAndSubmit('kaee');
+      await typeAndSubmit('kaii');
+      expect(useUiStore.getState().hintNudgeVisible).toBe(false);
+    } finally {
+      useAuthStore.setState({ syncPreferences: originalSyncPrefs });
+    }
+  });
+
+  it('reconciles hintNudgeDismissed monotonically with server preferences and clears only on full device reset', async () => {
+    // 1) Server opt-out applies even when local theme timestamp is newer (and hides visible nudge)
+    saveToStorage(PREFERENCES_UPDATED_AT_KEY, '2026-12-21T12:00:00.000Z');
+    useUiStore.getState().showHintNudge();
+    let pushed = 0;
+    applyServerPreferences(
+      {
+        themeId: 'hehku',
+        themePreference: 'dark',
+        hintNudgeDismissed: true,
+        updated_at: '2026-12-21T10:00:00.000Z',
+      },
+      () => {
+        pushed += 1;
+      },
+    );
+    expect(useUiStore.getState().hintNudgeDismissed).toBe(true);
     expect(useUiStore.getState().hintNudgeVisible).toBe(false);
-    expect(useUiStore.getState().hintsHidden).toBe(true);
-    expect(onUnlock).not.toHaveBeenCalled();
+    expect(loadFromStorage<boolean>(HINT_NUDGE_DISMISSED_KEY)).toBe(true);
+    expect(pushed).toBe(1); // local theme timestamp was newer
 
-    // Re-show and click CTA -> opens hints deck without forfeiting unassisted milestones
-    act(() => {
-      useUiStore.getState().showHintNudge();
+    // 2) Local opt-out triggers push even when server theme timestamp is newer without opt-out
+    pushed = 0;
+    applyServerPreferences(
+      {
+        themeId: 'metsa',
+        themePreference: 'light',
+        updated_at: '2099-01-01T00:00:00.000Z',
+      },
+      () => {
+        pushed += 1;
+      },
+    );
+    expect(useUiStore.getState().hintNudgeDismissed).toBe(true);
+    expect(pushed).toBe(1);
+
+    // 3) Unlink without clearing local progress preserves opt-out and cooldown date
+    saveToStorage(HINT_NUDGE_LAST_SHOWN_DATE_KEY, '2026-12-21');
+    await useAuthStore.getState().logout({ clearLocalProgress: false });
+    expect(loadFromStorage<boolean>(HINT_NUDGE_DISMISSED_KEY)).toBe(true);
+    expect(loadFromStorage<string>(HINT_NUDGE_LAST_SHOWN_DATE_KEY)).toBe('2026-12-21');
+
+    // 4) Full device reset clears both persisted keys and in-memory state
+    await useAuthStore.getState().logout({ clearLocalProgress: true });
+    expect(loadFromStorage<boolean>(HINT_NUDGE_DISMISSED_KEY)).toBeNull();
+    expect(loadFromStorage<string>(HINT_NUDGE_LAST_SHOWN_DATE_KEY)).toBeNull();
+    expect(useUiStore.getState().hintNudgeDismissed).toBe(false);
+    expect(useUiStore.getState().hintNudgeLastShownDate).toBeNull();
+  });
+
+  it('pushes pending offline opt-out on first identity init, handles push failure safely, and avoids duplicate POST on lazy syncPreferences', async () => {
+    const seedOfflineOptOut = (slot: number, id: number, keyChar: string) => {
+      window.localStorage.clear();
+      useAuthStore.setState({ isLoggedIn: false, playerId: null, playerKey: null });
+      saveToStorage(puzzleStateKey(slot), {
+        foundWords: ['kana'],
+        score: 1,
+        hintsUnlocked: [],
+        startedAt: 1000,
+        totalPausedMs: 0,
+        scoreBeforeHints: null,
+      });
+      saveToStorage(HINT_NUDGE_DISMISSED_KEY, true);
+      saveToStorage(PREFERENCES_UPDATED_AT_KEY, '2026-12-21T08:00:00.000Z');
+      useUiStore.getState().resetUi();
+      mockPostPlayerAuthInit.mockResolvedValueOnce({
+        player_key: keyChar.repeat(64),
+        token: `tok-init-${id}`,
+        player_id: id,
+      });
+      mockPostPlayerTransferUse.mockResolvedValueOnce({
+        token: `tok-up-${id}`,
+        player_id: id,
+        session_count: 1,
+        stats: { version: 1, records: [] },
+        puzzle_states: [],
+      });
+    };
+
+    // Case A: Offline opt-out before auth token -> initialize() mints identity and pushes opt-out once
+    seedOfflineOptOut(1, 51, 'a');
+    await useAuthStore.getState().initialize();
+    expect(useAuthStore.getState()).toMatchObject({ isLoggedIn: true, playerId: 51 });
+    expect(mockPostSyncPreferences).toHaveBeenCalledTimes(1);
+    expect(mockPostSyncPreferences).toHaveBeenCalledWith(
+      'tok-up-51',
+      expect.objectContaining({ hintNudgeDismissed: true }),
+    );
+
+    // Case B: Preference push rejection during new-identity mint still leaves player logged in
+    seedOfflineOptOut(2, 52, 'b');
+    mockPostSyncPreferences.mockReset().mockRejectedValueOnce(new Error('offline'));
+    await useAuthStore.getState().initialize();
+    expect(useAuthStore.getState()).toMatchObject({ isLoggedIn: true, playerId: 52 });
+    expect(mockPostSyncPreferences).toHaveBeenCalledTimes(1);
+
+    // Case C: Unauthenticated lazy syncPreferences() after opting out sends exactly ONE POST
+    window.localStorage.clear();
+    useAuthStore.setState({ isLoggedIn: false, playerId: null, playerKey: null });
+    useUiStore.getState().resetUi();
+    mockPostSyncPreferences.mockReset().mockResolvedValue(undefined);
+    mockPostPlayerAuthInit.mockResolvedValueOnce({
+      player_key: 'c'.repeat(64),
+      token: 'tok-lazy',
+      player_id: 53,
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Avaa avut' }));
-    expect(useUiStore.getState().hintsHidden).toBe(false);
-    expect(useUiStore.getState().hintNudgeVisible).toBe(false);
-    expect(onUnlock).not.toHaveBeenCalled();
+    useUiStore.getState().setHintNudgeDismissedLocal(true);
+    saveToStorage(PREFERENCES_UPDATED_AT_KEY, '2026-12-21T09:00:00.000Z');
+    await useAuthStore.getState().syncPreferences();
+
+    expect(useAuthStore.getState()).toMatchObject({ isLoggedIn: true, playerId: 53 });
+    expect(mockPostSyncPreferences).toHaveBeenCalledTimes(1);
+    expect(mockPostSyncPreferences).toHaveBeenCalledWith(
+      'tok-lazy',
+      expect.objectContaining({ hintNudgeDismissed: true }),
+    );
   });
 });

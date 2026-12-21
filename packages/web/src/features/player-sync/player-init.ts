@@ -1,7 +1,13 @@
-import { postPlayerAuthInit, postPlayerTransferUse } from '../../api/client.js';
+import {
+  postPlayerAuthInit,
+  postPlayerTransferUse,
+  postSyncPreferences,
+} from '../../api/client.js';
 import { loadStoredToken, removeFromStorage, saveToStorage } from '../gameplay/storage.js';
 import {
   AUTH_TOKEN_STORAGE_KEY,
+  buildLocalPreferences,
+  hasPendingLocalPreferences,
   LINKED_STATE_STORAGE_KEY,
   PLAYER_KEY_STORAGE_KEY,
   gatherLocalData,
@@ -108,6 +114,7 @@ export function resetInFlightPlayerInit(): void {
 export async function createOrGetPlayerIdentity(
   onRecovered: (identity: PlayerSessionIdentity, changed?: boolean) => void,
   onPushPreferences: () => void = () => undefined,
+  options: { pushPendingPreferences?: boolean } = {},
 ): Promise<PlayerSessionIdentity | null> {
   if (inFlightInitPromise) {
     return inFlightInitPromise;
@@ -118,10 +125,15 @@ export async function createOrGetPlayerIdentity(
     return null;
   }
 
+  const shouldPushPreferences = options.pushPendingPreferences !== false;
+
   inFlightInitPromise = (async () => {
     const storedPlayerKey = loadStoredToken(PLAYER_KEY_STORAGE_KEY);
     if (storedPlayerKey) {
-      const recovery = await recoverSessionWithPlayerKey(storedPlayerKey, onPushPreferences);
+      const recovery = await recoverSessionWithPlayerKey(
+        storedPlayerKey,
+        shouldPushPreferences ? onPushPreferences : () => undefined,
+      );
       if (recovery.status === 'recovered') {
         onRecovered(recovery.identity, recovery.changed);
         return recovery.identity;
@@ -161,6 +173,9 @@ export async function createOrGetPlayerIdentity(
       isLinked: false,
     };
     onRecovered(identity, false);
+    if (shouldPushPreferences && hasPendingLocalPreferences()) {
+      await postSyncPreferences(activeToken, buildLocalPreferences()).catch(() => undefined);
+    }
     return identity;
   })().finally(() => {
     inFlightInitPromise = null;

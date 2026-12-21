@@ -29,12 +29,14 @@ export function HintPanels({
   const hintNudgeVisible = useUiStore((s) => s.hintNudgeVisible);
   const showHintNudge = useUiStore((s) => s.showHintNudge);
   const dismissHintNudge = useUiStore((s) => s.dismissHintNudge);
+  const dismissHintNudgeForever = useUiStore((s) => s.dismissHintNudgeForever);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    window.sanakennoShowHintNudge = showHintNudge;
+    const previewNudge = () => showHintNudge();
+    window.sanakennoShowHintNudge = previewNudge;
     return () => {
-      if (window.sanakennoShowHintNudge === showHintNudge) {
+      if (window.sanakennoShowHintNudge === previewNudge) {
         delete window.sanakennoShowHintNudge;
       }
     };
@@ -114,7 +116,7 @@ export function HintPanels({
               role="status"
               aria-live="polite"
               data-testid="hint-nudge-bubble"
-              className="animate-announcement-in relative w-full max-w-[280px] rounded-xl px-3 py-2.5 flex items-start gap-2.5"
+              className="animate-announcement-in relative w-full max-w-[316px] rounded-xl px-3 py-2.5 flex flex-col gap-2"
               style={{
                 backgroundColor: 'var(--color-bg-surface)',
                 border:
@@ -137,19 +139,19 @@ export function HintPanels({
                 }}
               />
 
-              <div
-                className="w-7 h-7 rounded-lg flex items-center justify-center shrink-0 mt-0.5"
-                style={{
-                  backgroundColor:
-                    'color-mix(in srgb, var(--color-accent) 16%, var(--color-bg-primary))',
-                  color: 'var(--color-accent)',
-                }}
-              >
-                <BulbIcon size={15} style={{ marginLeft: 0 }} />
-              </div>
+              <div className="flex items-start gap-2.5 pr-5">
+                <div
+                  className="w-7 h-7 rounded-lg flex items-center justify-center shrink-0 mt-0.5"
+                  style={{
+                    backgroundColor:
+                      'color-mix(in srgb, var(--color-accent) 16%, var(--color-bg-primary))',
+                    color: 'var(--color-accent)',
+                  }}
+                >
+                  <BulbIcon size={15} style={{ marginLeft: 0 }} />
+                </div>
 
-              <div className="min-w-0 flex-1 space-y-2">
-                <div className="pr-5">
+                <div className="min-w-0 flex-1">
                   <div
                     className="text-xs font-bold leading-snug"
                     style={{ color: 'var(--color-text-primary)' }}
@@ -163,11 +165,13 @@ export function HintPanels({
                     Kokeile Avut-valikkoa — saat vihjeitä sanoihin.
                   </p>
                 </div>
+              </div>
 
+              <div className="flex flex-wrap items-center justify-between gap-x-2.5 gap-y-1.5">
                 <button
                   type="button"
                   onClick={() => setHidden(false)}
-                  className="h-7 px-2.5 rounded-lg border-none text-xs font-semibold cursor-pointer transition-opacity hover:opacity-90 active:scale-95"
+                  className="h-7 px-2.5 rounded-lg border-none text-xs font-semibold cursor-pointer transition-opacity hover:opacity-90 active:scale-95 shrink-0"
                   style={{
                     backgroundColor: 'var(--color-accent)',
                     color: 'var(--color-on-accent)',
@@ -175,6 +179,23 @@ export function HintPanels({
                 >
                   Avaa avut
                 </button>
+
+                <label
+                  className="inline-flex items-center gap-1.5 min-h-[28px] text-[11px] leading-tight cursor-pointer select-none"
+                  style={{ color: 'var(--color-text-secondary)' }}
+                >
+                  <input
+                    type="checkbox"
+                    data-testid="hint-nudge-opt-out"
+                    checked={false}
+                    onChange={(e) => {
+                      if (e.target.checked) dismissHintNudgeForever();
+                    }}
+                    className="w-3.5 h-3.5 rounded shrink-0 cursor-pointer"
+                    style={{ accentColor: 'var(--color-accent)' }}
+                  />
+                  <span>Selvä, älä näytä uudelleen.</span>
+                </label>
               </div>
 
               <button

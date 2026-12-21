@@ -5,6 +5,17 @@ import {
   type Announcement,
   type AnnouncementInput,
 } from './announcements.js';
+import {
+  HINT_NUDGE_DISMISSED_KEY,
+  HINT_NUDGE_LAST_SHOWN_DATE_KEY,
+  loadFromStorage,
+  removeFromStorage,
+  saveToStorage,
+} from './storage.js';
+import { notifyPreferenceChanged, PREFERENCES_UPDATED_AT_KEY } from '../theme/preference-sync.js';
+
+/** Auto-dismiss timeout for the hint discovery nudge bubble (ms). */
+export const HINT_NUDGE_AUTO_DISMISS_MS = 8000;
 
 /** Message severity used for immediate word-submission feedback. */
 export type MessageType = 'ok' | 'error' | 'special';
@@ -39,13 +50,18 @@ export interface UiState {
   /** Persisted player preference: collapse the hint deck to a single row. */
   hintsHidden: boolean;
   consecutiveFailedGuesses: number;
-  hintNudgeShown: boolean;
+  hintNudgeDismissed: boolean;
+  hintNudgeLastShownDate: string | null;
   hintNudgeVisible: boolean;
 
   setHintsHidden: (hidden: boolean) => void;
   recordFailedGuess: () => number;
-  showHintNudge: () => void;
+  canShowHintNudge: (todayHelsinki: string) => boolean;
+  showHintNudge: (options?: { recordDate?: string }) => void;
   dismissHintNudge: () => void;
+  dismissHintNudgeForever: () => void;
+  setHintNudgeDismissedLocal: (dismissed: boolean) => void;
+  clearHintNudgePersistenceLocal: () => void;
   resetFailedGuessStreak: () => void;
   resetGuessNudge: () => void;
   showToast: (
@@ -78,6 +94,7 @@ export interface UiState {
 
 let announcementCounter = 0;
 let announcementTimer: ReturnType<typeof setTimeout> | null = null;
+let hintNudgeTimer: ReturnType<typeof setTimeout> | null = null;
 let messageTimer: ReturnType<typeof setTimeout> | null = null;
 let shakeTimer: ReturnType<typeof setTimeout> | null = null;
 let rippleTimer: ReturnType<typeof setTimeout> | null = null;
@@ -88,6 +105,24 @@ function clearAnnouncementTimer(): void {
     clearTimeout(announcementTimer);
     announcementTimer = null;
   }
+}
+
+function clearHintNudgeTimer(): void {
+  if (hintNudgeTimer !== null) {
+    clearTimeout(hintNudgeTimer);
+    hintNudgeTimer = null;
+  }
+}
+
+function readStoredHintNudgeDismissed(): boolean {
+  if (typeof window === 'undefined') return false;
+  return loadFromStorage<boolean>(HINT_NUDGE_DISMISSED_KEY) === true;
+}
+
+function readStoredHintNudgeLastShownDate(): string | null {
+  if (typeof window === 'undefined') return null;
+  const stored = loadFromStorage<string>(HINT_NUDGE_LAST_SHOWN_DATE_KEY);
+  return typeof stored === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(stored) ? stored : null;
 }
 
 function getAnnouncementDuration(item: Announcement): number {
@@ -123,10 +158,14 @@ export const useUiStore = create<UiState>()((set, get) => ({
   shuffleCount: 0,
   hintsHidden: true,
   consecutiveFailedGuesses: 0,
-  hintNudgeShown: false,
+  hintNudgeDismissed: readStoredHintNudgeDismissed(),
+  hintNudgeLastShownDate: readStoredHintNudgeLastShownDate(),
   hintNudgeVisible: false,
 
   setHintsHidden: (hintsHidden) => {
+    if (!hintsHidden) {
+      clearHintNudgeTimer();
+    }
     set({
       hintsHidden,
       ...(hintsHidden ? {} : { hintNudgeVisible: false }),
@@ -139,20 +178,88 @@ export const useUiStore = create<UiState>()((set, get) => ({
     return next;
   },
 
-  showHintNudge: () => {
-    set({ hintNudgeVisible: true, hintNudgeShown: true });
+  canShowHintNudge: (todayHelsinki) => {
+    const state = get();
+    if (state.hintNudgeDismissed || readStoredHintNudgeDismissed()) return false;
+    if (
+      state.hintNudgeLastShownDate === todayHelsinki ||
+      readStoredHintNudgeLastShownDate() === todayHelsinki
+    ) {
+      return false;
+    }
+    return true;
+  },
+
+  showHintNudge: (options) => {
+    clearHintNudgeTimer();
+    const recordDate = options?.recordDate;
+    if (recordDate) {
+      if (typeof window !== 'undefined') {
+        saveToStorage(HINT_NUDGE_LAST_SHOWN_DATE_KEY, recordDate);
+      }
+      set({ hintNudgeVisible: true, hintNudgeLastShownDate: recordDate });
+    } else {
+      set({ hintNudgeVisible: true });
+    }
+    hintNudgeTimer = setTimeout(() => {
+      hintNudgeTimer = null;
+      set({ hintNudgeVisible: false });
+    }, HINT_NUDGE_AUTO_DISMISS_MS);
   },
 
   dismissHintNudge: () => {
+    clearHintNudgeTimer();
     set({ hintNudgeVisible: false });
   },
 
+  dismissHintNudgeForever: () => {
+    clearHintNudgeTimer();
+    if (typeof window !== 'undefined') {
+      saveToStorage(HINT_NUDGE_DISMISSED_KEY, true);
+      saveToStorage(PREFERENCES_UPDATED_AT_KEY, new Date().toISOString());
+    }
+    set({ hintNudgeDismissed: true, hintNudgeVisible: false });
+    notifyPreferenceChanged();
+  },
+
+  setHintNudgeDismissedLocal: (dismissed) => {
+    if (typeof window !== 'undefined') {
+      if (dismissed) {
+        saveToStorage(HINT_NUDGE_DISMISSED_KEY, true);
+      } else {
+        removeFromStorage(HINT_NUDGE_DISMISSED_KEY);
+      }
+    }
+    if (dismissed) {
+      clearHintNudgeTimer();
+    }
+    set((state) => ({
+      hintNudgeDismissed: dismissed,
+      hintNudgeVisible: dismissed ? false : state.hintNudgeVisible,
+    }));
+  },
+
+  clearHintNudgePersistenceLocal: () => {
+    clearHintNudgeTimer();
+    if (typeof window !== 'undefined') {
+      removeFromStorage(HINT_NUDGE_DISMISSED_KEY);
+      removeFromStorage(HINT_NUDGE_LAST_SHOWN_DATE_KEY);
+    }
+    set({
+      hintNudgeDismissed: false,
+      hintNudgeLastShownDate: null,
+      hintNudgeVisible: false,
+    });
+  },
+
   resetFailedGuessStreak: () => {
+    clearHintNudgeTimer();
     set({ consecutiveFailedGuesses: 0, hintNudgeVisible: false });
   },
 
   resetGuessNudge: () => {
-    set({ consecutiveFailedGuesses: 0, hintNudgeShown: false, hintNudgeVisible: false });
+    clearHintNudgeTimer();
+    set({ consecutiveFailedGuesses: 0, hintNudgeVisible: false });
   },
 
   showToast: (
@@ -278,6 +385,7 @@ export const useUiStore = create<UiState>()((set, get) => ({
 
   resetUi: () => {
     clearAnnouncementTimer();
+    clearHintNudgeTimer();
     if (messageTimer !== null) {
       clearTimeout(messageTimer);
       messageTimer = null;
@@ -320,7 +428,8 @@ export const useUiStore = create<UiState>()((set, get) => ({
       shuffleCount: 0,
       hintsHidden: true,
       consecutiveFailedGuesses: 0,
-      hintNudgeShown: false,
+      hintNudgeDismissed: readStoredHintNudgeDismissed(),
+      hintNudgeLastShownDate: readStoredHintNudgeLastShownDate(),
       hintNudgeVisible: false,
     });
   },

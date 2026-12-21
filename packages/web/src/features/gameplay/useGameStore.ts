@@ -191,15 +191,16 @@ export const useGameStore = create<GameState>()((set, get) => ({
       const ui = useUiStore.getState();
       const fails = ui.recordFailedGuess();
       const visibleHintsUnlocked = filterVisibleHintIds(fresh.hintsUnlocked);
+      const todayHelsinki = getHelsinkiDateString();
       const shouldNudge =
         fails === 3 &&
-        !ui.hintNudgeShown &&
+        ui.canShowHintNudge(todayHelsinki) &&
         ui.hintsHidden &&
         fresh.foundWords.size >= 1 &&
         visibleHintsUnlocked.length === 0 &&
         fresh.score * 100 < 40 * fresh.puzzle.max_score;
       if (shouldNudge) {
-        ui.showHintNudge();
+        ui.showHintNudge({ recordDate: todayHelsinki });
       }
       return rejectWord(msg);
     }

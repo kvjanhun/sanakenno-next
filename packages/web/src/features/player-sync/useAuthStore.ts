@@ -38,6 +38,7 @@ import {
 import {
   AUTH_TOKEN_STORAGE_KEY,
   buildLocalPreferences,
+  clearLocalHintNudgeState,
   gatherLocalData,
   LINKED_STATE_STORAGE_KEY,
   PLAYER_KEY_STORAGE_KEY,
@@ -55,8 +56,10 @@ export interface AuthState {
   error: string | null;
 
   initialize: () => Promise<void>;
-  initPlayer: () => Promise<void>;
-  ensurePlayerInitialized: () => Promise<string | null>;
+  initPlayer: (options?: { pushPendingPreferences?: boolean }) => Promise<void>;
+  ensurePlayerInitialized: (options?: {
+    pushPendingPreferences?: boolean;
+  }) => Promise<string | null>;
   refreshSessionCount: () => Promise<void>;
   revealShareOptions: () => void;
   sendTransferEmail: (email: string) => Promise<void>;
@@ -191,7 +194,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     }
   },
 
-  initPlayer: async () => {
+  initPlayer: async (options) => {
     set({ isLoading: true, error: null });
     try {
       await createOrGetPlayerIdentity(
@@ -209,6 +212,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
           }
         },
         () => void get().syncPreferences(),
+        options,
       );
       set({ isLoading: false });
     } catch (err: unknown) {
@@ -219,12 +223,12 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     }
   },
 
-  ensurePlayerInitialized: async () => {
+  ensurePlayerInitialized: async (options) => {
     if (!hasInFlightPlayerInit()) {
       const existingToken = loadStoredToken(AUTH_TOKEN_STORAGE_KEY);
       if (existingToken) return existingToken;
     }
-    await get().initPlayer();
+    await get().initPlayer(options);
     return loadStoredToken(AUTH_TOKEN_STORAGE_KEY);
   },
 
@@ -337,6 +341,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
     if (options?.clearLocalProgress) {
       removeFromStorage(STATS_STORAGE_KEY);
+      clearLocalHintNudgeState();
       if (typeof window !== 'undefined') {
         try {
           const keysToRemove: string[] = [];
@@ -459,7 +464,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
 
   syncPreferences: async () => {
-    const token = await get().ensurePlayerInitialized();
+    const token = await get().ensurePlayerInitialized({ pushPendingPreferences: false });
     if (!token) return;
     const prefs = buildLocalPreferences();
     await postSyncPreferences(token, prefs);

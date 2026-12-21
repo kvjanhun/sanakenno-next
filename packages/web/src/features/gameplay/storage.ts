@@ -17,6 +17,12 @@ const MAX_CACHED_PUZZLES = 7;
 /** Anonymous 32-hex browser telemetry session ID (kept strictly separate from auth credentials). */
 export const TELEMETRY_SESSION_ID_KEY = 'sanakenno_telemetry_session_id';
 
+/** Persisted player preference: permanently suppress the 3-fail hint discovery nudge. */
+export const HINT_NUDGE_DISMISSED_KEY = 'sanakenno_hint_nudge_dismissed';
+
+/** Local Europe/Helsinki YYYY-MM-DD date when the hint discovery nudge was last shown. */
+export const HINT_NUDGE_LAST_SHOWN_DATE_KEY = 'sanakenno_hint_nudge_last_shown_date';
+
 interface CachedPuzzleEntry {
   puzzle: PuzzleResponse;
   cachedAt: number;

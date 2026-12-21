@@ -29,6 +29,7 @@
 
 /* Light neutrals (default) */
 :root {
+  color-scheme: light;
   --color-text-primary: #1a1a1a;
   --color-text-secondary: #4a4a4a;
   --color-text-tertiary: #8a8a8a;
@@ -81,6 +82,7 @@
 /* Dark neutrals via system preference (unless overridden) */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
+    color-scheme: dark;
     --color-text-primary: #f0f0f0;
     --color-text-secondary: #b0b0b0;
     --color-text-tertiary: #707070;
@@ -112,6 +114,7 @@
 
 /* Dark neutrals via explicit attribute */
 [data-theme='dark'] {
+  color-scheme: dark;
   --color-text-primary: #f0f0f0;
   --color-text-secondary: #b0b0b0;
   --color-text-tertiary: #707070;

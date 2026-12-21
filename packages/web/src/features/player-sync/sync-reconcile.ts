@@ -16,6 +16,7 @@ import {
 import { filterVisibleHintIds } from '../gameplay/hints.js';
 import {
   getRawStorage,
+  HINT_NUDGE_DISMISSED_KEY,
   isPuzzleRevealed,
   loadFromStorage,
   puzzleStateKey,
@@ -24,6 +25,7 @@ import {
   setRawStorage,
   type PersistedPuzzleState,
 } from '../gameplay/storage.js';
+import { useUiStore } from '../gameplay/useUiStore.js';
 import { PREFERENCES_UPDATED_AT_KEY, usePaletteStore } from '../theme/usePaletteStore.js';
 import { useThemePreferenceStore } from '../theme/useThemePreferenceStore.js';
 
@@ -118,10 +120,28 @@ export function gatherLocalData(): {
   return { stats, puzzle_states };
 }
 
+function isHintNudgeDismissedLocally(): boolean {
+  return (
+    useUiStore.getState().hintNudgeDismissed ||
+    loadFromStorage<boolean>(HINT_NUDGE_DISMISSED_KEY) === true
+  );
+}
+
+export function clearLocalHintNudgeState(): void {
+  useUiStore.getState().clearHintNudgePersistenceLocal();
+}
+
+export function hasPendingLocalPreferences(): boolean {
+  const localTs = loadFromStorage<string>(PREFERENCES_UPDATED_AT_KEY);
+  return Boolean((localTs && Date.parse(localTs) > 0) || isHintNudgeDismissedLocally());
+}
+
 export function buildLocalPreferences(): PlayerPreferences {
+  const hintNudgeDismissed = isHintNudgeDismissedLocally();
   return {
     themeId: usePaletteStore.getState().themeId,
     themePreference: useThemePreferenceStore.getState().preference,
+    ...(hintNudgeDismissed ? { hintNudgeDismissed: true } : {}),
     updated_at: loadFromStorage<string>(PREFERENCES_UPDATED_AT_KEY) ?? new Date(0).toISOString(),
   };
 }
@@ -131,14 +151,23 @@ export function applyServerPreferences(
   syncPush: () => void,
 ): void {
   const localTs = loadFromStorage<string>(PREFERENCES_UPDATED_AT_KEY) ?? new Date(0).toISOString();
+  const localDismissed = isHintNudgeDismissedLocally();
 
   if (!server) {
-    if (Date.parse(localTs) > 0) syncPush();
+    if (Date.parse(localTs) > 0 || localDismissed) syncPush();
     return;
   }
 
+  if (server.hintNudgeDismissed && !localDismissed) {
+    useUiStore.getState().setHintNudgeDismissedLocal(true);
+  }
+
+  const needsPushForDismissed = localDismissed && !server.hintNudgeDismissed;
+
   if (Date.parse(localTs) >= Date.parse(server.updated_at)) {
-    if (Date.parse(localTs) > Date.parse(server.updated_at)) syncPush();
+    if (Date.parse(localTs) > Date.parse(server.updated_at) || needsPushForDismissed) {
+      syncPush();
+    }
     return;
   }
 
@@ -147,6 +176,10 @@ export function applyServerPreferences(
     useThemePreferenceStore.getState().setLocal(server.themePreference);
   }
   saveToStorage(PREFERENCES_UPDATED_AT_KEY, server.updated_at);
+
+  if (needsPushForDismissed) {
+    syncPush();
+  }
 }
 
 export function pullAndMergeData(payload: SyncPayload, onPushPreferences: () => void): boolean {
