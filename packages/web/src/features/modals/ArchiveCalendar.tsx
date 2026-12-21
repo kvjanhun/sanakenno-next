@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import type { ArchiveEntry } from '@sanakenno/shared';
+import type { ArchiveEntry, PlayerStats } from '@sanakenno/shared';
 import { ChevronLeftIcon, ChevronRightIcon } from '../gameplay/icons.js';
 import {
   formatFinnishMonth,
@@ -23,6 +23,7 @@ export interface ArchiveCalendarProps {
   yearMonth: YearMonth;
   onYearMonthChange: (ym: YearMonth) => void;
   availableYearMonths: string[];
+  playerStats?: PlayerStats | null;
 }
 
 export function ArchiveCalendar({
@@ -33,6 +34,7 @@ export function ArchiveCalendar({
   yearMonth,
   onYearMonthChange,
   availableYearMonths,
+  playerStats: propPlayerStats,
 }: ArchiveCalendarProps): React.JSX.Element {
   const currentKey = `${yearMonth.year}-${String(yearMonth.monthIndex + 1).padStart(2, '0')}`;
   const currentIndex = availableYearMonths.indexOf(currentKey);
@@ -47,7 +49,10 @@ export function ArchiveCalendar({
     return map;
   }, [entries]);
 
-  const playerStats = useMemo(() => loadArchivePlayerStats(), [entries, yearMonth]);
+  const playerStats = useMemo(
+    () => (propPlayerStats !== undefined ? propPlayerStats : loadArchivePlayerStats()),
+    [propPlayerStats, entries, yearMonth],
+  );
 
   const { daysInMonth, leadingEmptyCount, trailingEmptyCount } = useMemo(() => {
     const count = new Date(yearMonth.year, yearMonth.monthIndex + 1, 0).getDate();

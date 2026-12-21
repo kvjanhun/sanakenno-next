@@ -1,4 +1,4 @@
-import { wordCountDifficultyLabel, type ArchiveEntry } from '@sanakenno/shared';
+import { wordCountDifficultyLabel, type ArchiveEntry, type PlayerStats } from '@sanakenno/shared';
 import { ChevronLeftIcon, ChevronRightIcon, EyeIcon } from '../gameplay/icons.js';
 import { formatFinnishDate, getArchivePlayStatus } from './archiveStatus.js';
 
@@ -11,6 +11,7 @@ export interface ArchiveDayPanelProps {
   onNextDay: () => void;
   canPrevDay: boolean;
   canNextDay: boolean;
+  playerStats?: PlayerStats | null;
 }
 
 export function ArchiveDayPanel({
@@ -22,8 +23,9 @@ export function ArchiveDayPanel({
   onNextDay,
   canPrevDay,
   canNextDay,
+  playerStats,
 }: ArchiveDayPanelProps): React.JSX.Element {
-  const status = getArchivePlayStatus(entry.puzzle_number, entry.max_score);
+  const status = getArchivePlayStatus(entry.puzzle_number, entry.max_score, playerStats);
   const isCurrent = entry.puzzle_number === currentPuzzleNumber;
   const outerLetters = entry.letters.filter((l) => l !== entry.center);
 

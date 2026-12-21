@@ -298,6 +298,10 @@ describe('@sanakenno/shared — Pure Finnish Domain Logic', () => {
       expect(merged.pangrams_found).toBe(1);
       expect(merged.best_no_hint_score).toBe(45);
       expect(isStatsRecordBetterThanServer(localRec, serverRec)).toBe(true);
+      // Higher client max_score alone must never mark local ahead of authoritative server max_score
+      expect(isStatsRecordBetterThanServer({ ...serverRec, max_score: 120 }, serverRec)).toBe(
+        false,
+      );
 
       // Upgrades max_score, preserves legacy daily (is_daily: undefined), and keeps explicit archive is_daily: false on partial incoming
       const legacyDaily = mergeStatsRecord(

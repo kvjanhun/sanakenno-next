@@ -1,5 +1,6 @@
 import {
   rankForScore,
+  rankIndex,
   STATS_STORAGE_KEY,
   type ArchiveEntry,
   type PlayerStats,
@@ -49,44 +50,68 @@ export function getArchivePlayStatus(
   preloadedStats?: PlayerStats | null,
 ): ArchivePlayStatus {
   const isRevealed = isPuzzleRevealed(puzzleNumber);
-  const state = readSavedPuzzleState(puzzleNumber);
-
-  if (state && Array.isArray(state.foundWords) && state.foundWords.length > 0) {
-    const score = state.score;
-    const rank = rankForScore(score, maxScore);
-    const isFullBoard = maxScore > 0 && score >= maxScore;
-
-    return {
-      played: true,
-      rank,
-      wordsFound: state.foundWords.length,
-      isFullBoard,
-      isRevealed,
-    };
-  }
-
   const stats = preloadedStats !== undefined ? preloadedStats : loadArchivePlayerStats();
   const record = stats?.records.find((r) => r.puzzle_number === puzzleNumber);
-  if (record && record.words_found > 0) {
-    const score = record.best_score;
-    const rank = record.best_rank || rankForScore(score, maxScore);
-    const isFullBoard = maxScore > 0 && score >= maxScore;
+
+  if (isRevealed) {
+    if (record && record.words_found > 0) {
+      const score = record.best_score;
+      const derivedRank = rankForScore(score, maxScore);
+      const rank =
+        record.best_rank && rankIndex(record.best_rank) > rankIndex(derivedRank)
+          ? record.best_rank
+          : derivedRank;
+      const isFullBoard = rank === 'Täysi kenno' || (maxScore > 0 && score >= maxScore);
+
+      return {
+        played: true,
+        rank,
+        wordsFound: record.words_found,
+        isFullBoard,
+        isRevealed: true,
+      };
+    }
 
     return {
-      played: true,
-      rank,
-      wordsFound: record.words_found,
-      isFullBoard,
-      isRevealed,
+      played: false,
+      rank: null,
+      wordsFound: 0,
+      isFullBoard: false,
+      isRevealed: true,
     };
   }
 
+  const state = readSavedPuzzleState(puzzleNumber);
+  const stateWords = state && Array.isArray(state.foundWords) ? state.foundWords.length : 0;
+  const recordWords = record?.words_found ?? 0;
+  const wordsFound = Math.max(stateWords, recordWords);
+
+  if (wordsFound === 0) {
+    return {
+      played: false,
+      rank: null,
+      wordsFound: 0,
+      isFullBoard: false,
+      isRevealed: false,
+    };
+  }
+
+  const stateScore = stateWords > 0 && typeof state?.score === 'number' ? state.score : 0;
+  const recordScore = recordWords > 0 ? record!.best_score : 0;
+  const score = Math.max(stateScore, recordScore);
+  const derivedRank = rankForScore(score, maxScore);
+  const rank =
+    record && recordWords > 0 && rankIndex(record.best_rank) > rankIndex(derivedRank)
+      ? record.best_rank
+      : derivedRank;
+  const isFullBoard = rank === 'Täysi kenno' || (maxScore > 0 && score >= maxScore);
+
   return {
-    played: false,
-    rank: null,
-    wordsFound: 0,
-    isFullBoard: false,
-    isRevealed,
+    played: true,
+    rank,
+    wordsFound,
+    isFullBoard,
+    isRevealed: false,
   };
 }
 

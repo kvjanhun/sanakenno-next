@@ -6,6 +6,8 @@ import {
   isStatsRecordBetterThanServer,
   mergePuzzleState,
   mergeStatsRecord,
+  rankForScore,
+  rankIndex,
   STATS_STORAGE_KEY,
   type PlayerPreferences,
   type PlayerStats,
@@ -187,24 +189,36 @@ export function pullAndMergeData(payload: SyncPayload, onPushPreferences: () => 
   const localStats = loadFromStorage<PlayerStats>(STATS_STORAGE_KEY) ?? emptyStats();
 
   // Merge stats
+  const mergedRecords = [...localStats.records];
+  let statsChanged = false;
   if (payload.stats?.records) {
-    const mergedRecords = [...localStats.records];
     for (const serverRecord of payload.stats.records) {
       const idx = mergedRecords.findIndex((r) => r.puzzle_number === serverRecord.puzzle_number);
       if (idx === -1) {
         mergedRecords.push(serverRecord);
-        changed = true;
+        statsChanged = true;
       } else {
         const localRecord = mergedRecords[idx]!;
-        const merged = mergeStatsRecord(localRecord, serverRecord);
+        const mergedRaw = mergeStatsRecord(localRecord, serverRecord);
+        let merged = mergedRaw;
+        if (serverRecord.max_score > 0) {
+          const promotedRank = !isPuzzleRevealed(serverRecord.puzzle_number)
+            ? rankForScore(mergedRaw.best_score, serverRecord.max_score)
+            : mergedRaw.best_rank;
+          merged = {
+            ...mergedRaw,
+            max_score: serverRecord.max_score,
+            best_rank:
+              rankIndex(promotedRank) > rankIndex(mergedRaw.best_rank)
+                ? promotedRank
+                : mergedRaw.best_rank,
+          };
+        }
         if (JSON.stringify(merged) !== JSON.stringify(localRecord)) {
           mergedRecords[idx] = merged;
-          changed = true;
+          statsChanged = true;
         }
       }
-    }
-    if (changed) {
-      saveToStorage(STATS_STORAGE_KEY, { records: mergedRecords, version: 1 });
     }
   }
 
@@ -219,6 +233,8 @@ export function pullAndMergeData(payload: SyncPayload, onPushPreferences: () => 
   if (payload.puzzle_states) {
     const now = Date.now();
     for (const serverState of payload.puzzle_states) {
+      const stateRevealed =
+        Boolean(serverState.revealed) || isPuzzleRevealed(serverState.puzzle_number);
       if (serverState.revealed && !isPuzzleRevealed(serverState.puzzle_number)) {
         setRawStorage(revealedKey(serverState.puzzle_number), 'true');
         changed = true;
@@ -226,6 +242,8 @@ export function pullAndMergeData(payload: SyncPayload, onPushPreferences: () => 
       const key = puzzleStateKey(serverState.puzzle_number);
       const raw = getRawStorage(key);
       const remoteElapsedMs = statsByPuzzle.get(serverState.puzzle_number);
+      let finalMergedScore = serverState.score;
+      let finalMergedWordCount = serverState.found_words.length;
       if (!raw) {
         const rebasedPausedMs =
           remoteElapsedMs !== undefined && serverState.started_at > 0
@@ -258,6 +276,8 @@ export function pullAndMergeData(payload: SyncPayload, onPushPreferences: () => 
             score_before_hints: localParsed.scoreBeforeHints ?? null,
           };
           const merged = mergePuzzleState(localAsSync, serverState);
+          finalMergedScore = merged.score;
+          finalMergedWordCount = merged.found_words.length;
           const mergedPersisted: PersistedPuzzleState = {
             foundWords: merged.found_words,
             score: merged.score,
@@ -277,7 +297,34 @@ export function pullAndMergeData(payload: SyncPayload, onPushPreferences: () => 
           // ignore parse errors
         }
       }
+
+      if (!stateRevealed) {
+        const recIdx = mergedRecords.findIndex(
+          (r) => r.puzzle_number === serverState.puzzle_number,
+        );
+        if (recIdx !== -1) {
+          const rec = mergedRecords[recIdx]!;
+          if (finalMergedScore > rec.best_score || finalMergedWordCount > rec.words_found) {
+            const nextScore = Math.max(rec.best_score, finalMergedScore);
+            const derivedRank = rankForScore(nextScore, rec.max_score);
+            const nextRank =
+              rankIndex(derivedRank) > rankIndex(rec.best_rank) ? derivedRank : rec.best_rank;
+            mergedRecords[recIdx] = {
+              ...rec,
+              best_score: nextScore,
+              best_rank: nextRank,
+              words_found: Math.max(rec.words_found, finalMergedWordCount),
+            };
+            statsChanged = true;
+          }
+        }
+      }
     }
+  }
+
+  if (statsChanged) {
+    saveToStorage(STATS_STORAGE_KEY, { records: mergedRecords, version: 1 });
+    changed = true;
   }
 
   applyServerPreferences(payload.preferences, onPushPreferences);

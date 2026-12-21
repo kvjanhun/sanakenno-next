@@ -164,7 +164,6 @@ export function isStatsRecordBetterThanServer(
   if (!server) return true;
   if (rankIndex(local.best_rank) > rankIndex(server.best_rank)) return true;
   if (local.best_score > server.best_score) return true;
-  if (local.max_score > server.max_score) return true;
   if (local.words_found > server.words_found) return true;
   if (local.hints_used > server.hints_used) return true;
   if (local.elapsed_ms > server.elapsed_ms) return true;

@@ -309,10 +309,7 @@ export const useGameStore = create<GameState>()((set, get) => ({
     }
 
     const allLetters = new Set<string>([puzzle.center, ...puzzle.letters]);
-    const score =
-      validWords.length !== saved.foundWords.length
-        ? recalcScore(validWords, allLetters)
-        : saved.score;
+    const score = recalcScore(validWords, allLetters);
 
     const visibleHints = filterVisibleHintIds(saved.hintsUnlocked ?? []);
     const now = Date.now();
@@ -335,7 +332,12 @@ export const useGameStore = create<GameState>()((set, get) => ({
       totalPausedMs,
     });
 
-    if (closedIdleGap > 0 || saved.lastActiveAt === undefined) {
+    if (
+      score !== saved.score ||
+      validWords.length !== saved.foundWords.length ||
+      closedIdleGap > 0 ||
+      saved.lastActiveAt === undefined
+    ) {
       saveToStorage<PersistedPuzzleState>(puzzleStateKey(puzzle.puzzle_number), {
         foundWords: validWords,
         score,

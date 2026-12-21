@@ -32,10 +32,17 @@ export function ArchiveModal({
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [yearMonth, setYearMonth] = useState<YearMonth | null>(null);
   const [confirmEntry, setConfirmEntry] = useState<ArchiveEntry | null>(null);
+  const [syncRevision, setSyncRevision] = useState(0);
   const preserveSelectionRef = useRef(false);
   const initializedForOpenRef = useRef(false);
   const confirmDialogRef = useRef<HTMLDialogElement | null>(null);
   const confirmPointerDownTargetRef = useRef<EventTarget | null>(null);
+
+  useEffect(() => {
+    const handleSyncReload = () => setSyncRevision((v) => v + 1);
+    window.addEventListener('sanakenno:sync-reload', handleSyncReload);
+    return () => window.removeEventListener('sanakenno:sync-reload', handleSyncReload);
+  }, []);
 
   const todayEntry = useMemo(() => entries.find((e) => e.is_today) ?? null, [entries]);
 
@@ -51,10 +58,17 @@ export function ArchiveModal({
     return todayEntry ? todayEntry.date.slice(0, 7) : '';
   }, [todayEntry]);
 
+  const playerStats = useMemo(() => {
+    if (!show) return null;
+    void syncRevision;
+    return loadArchivePlayerStats();
+  }, [show, entries, syncRevision]);
+
   const archiveProgress = useMemo(() => {
     if (!show || entries.length === 0) return null;
-    return summarizeArchiveProgress(entries, loadArchivePlayerStats());
-  }, [show, entries]);
+    void syncRevision;
+    return summarizeArchiveProgress(entries, playerStats);
+  }, [show, entries, playerStats, syncRevision]);
 
   // Synchronize initial selection and active yearMonth when modal opens or entries load
   useEffect(() => {
@@ -270,6 +284,7 @@ export function ArchiveModal({
               yearMonth={activeYearMonth}
               onYearMonthChange={setYearMonth}
               availableYearMonths={availableYearMonths}
+              playerStats={playerStats}
             />
 
             {selectedEntry && (
@@ -282,6 +297,7 @@ export function ArchiveModal({
                 onNextDay={handleNextDay}
                 canPrevDay={canPrevDay}
                 canNextDay={canNextDay}
+                playerStats={playerStats}
               />
             )}
           </div>
