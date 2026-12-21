@@ -114,7 +114,7 @@ export function usePuzzleEditorQueries(
 
   const blockWordMutation = useMutation({
     mutationFn: async (word: string) => {
-      await adminBlockWord(csrfToken!, word);
+      return await adminBlockWord(csrfToken!, word);
     },
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ['admin', 'blocked'] });

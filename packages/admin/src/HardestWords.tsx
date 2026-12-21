@@ -50,11 +50,19 @@ export function HardestWords({ csrfToken }: HardestWordsProps): React.JSX.Elemen
       setBlockingWord(word);
       setStatusMessage(null);
       setMutationError(null);
-      await adminBlockWord(csrfToken!, word);
-      return word;
+      const res = await adminBlockWord(csrfToken!, word);
+      return { word, res };
     },
-    onSuccess: async (word) => {
-      setStatusMessage(`Sana "${word}" estetty.`);
+    onSuccess: async ({ word, res }) => {
+      const count =
+        res && typeof res === 'object' && 'affected_puzzles' in res
+          ? Number((res as { affected_puzzles?: number }).affected_puzzles ?? 0)
+          : null;
+      setStatusMessage(
+        count !== null
+          ? `Sana "${word}" estetty (${count} tulevaa peliä päivitetty; jäädytetyt pelit säilyvät ennallaan).`
+          : `Sana "${word}" estetty tulevista peleistä.`,
+      );
       await queryClient.invalidateQueries({ queryKey: ['admin', 'hardest-words'] });
       void queryClient.invalidateQueries({ queryKey: ['admin', 'blocked'] });
       void queryClient.invalidateQueries({ queryKey: ['admin', 'word-finds'] });

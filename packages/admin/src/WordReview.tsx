@@ -69,7 +69,7 @@ export function WordReview({ csrfToken }: WordReviewProps): React.JSX.Element {
     onSuccess: async (res) => {
       const label =
         res.decision === 'accepted'
-          ? `Sana "${res.word}" hyväksytty sanastoon (${res.affected_puzzles} peliä päivitetty).`
+          ? `Sana "${res.word}" hyväksytty sanastoon (${res.affected_puzzles} tulevaa peliä päivitetty).`
           : `Sana "${res.word}" hylätty.`;
       setStatusMessage(label);
       await invalidateReviewQueries();
@@ -208,7 +208,7 @@ export function WordReview({ csrfToken }: WordReviewProps): React.JSX.Element {
               >
                 <div style={{ color: 'var(--color-text-secondary)' }}>Vaikutus</div>
                 <div className="font-bold text-sm">
-                  {candidate.affected_puzzles} aktiiviseen peliin
+                  {candidate.affected_puzzles} tulevaan peliin
                 </div>
               </div>
             </div>

@@ -7,7 +7,7 @@ import {
 import { Hono } from 'hono';
 import type { Kysely } from 'kysely';
 import { runImmediateTransactionWithRetry } from '../../db/connection.js';
-import { recomputeActivePuzzlesAffectedByWordsAsync } from '../../db/migration-helpers.js';
+import { recomputeActivePuzzlesAffectedByWordsAsync } from '../puzzle/puzzle-freeze.queries.js';
 import type { Database } from '../../db/schema.js';
 import { zodErrorHook } from '../../lib/zod-validator.js';
 import {

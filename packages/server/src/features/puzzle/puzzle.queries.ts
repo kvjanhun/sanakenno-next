@@ -3,14 +3,16 @@ import type { Kysely } from 'kysely';
 import { runSingleWriteWithRetry } from '../../db/connection.js';
 import type { Database } from '../../db/schema.js';
 import { getBlockedWords, getWordlistsConfig } from './custom-words.queries.js';
+import { stampPuzzleFrozenIfReached } from './puzzle-freeze.queries.js';
 import {
   addDaysToIsoDate,
   computeDaysRemainingInCycle,
   computePuzzleSlotForDate,
   getCycleStartIndex,
-  normalizeHelsinkiDate,
+  getScheduledAirDateIfReached,
   parseIsoDateUtcMs,
   parseOuterLetters,
+  resolveSlotScheduleInfo,
   type SlotScheduleInfo,
   type SlotScheduleRelation,
 } from './puzzle-rotation.js';
@@ -43,6 +45,7 @@ export interface PuzzleRow {
   word_count?: number | null;
   pangram_count?: number | null;
   computed_data?: string | null;
+  frozen_at?: string | null;
 }
 
 export interface SyncPuzzleData extends PuzzleData {
@@ -161,27 +164,7 @@ export async function getSlotScheduleInfo(
   todayHelsinki: string | Date = new Date(),
 ): Promise<SlotScheduleInfo> {
   const [activeSlots, epochDateStr] = await Promise.all([getActiveSlots(db), getEpochDate(db)]);
-  if (!activeSlots.includes(slot)) {
-    return { relation: 'inactive', activeSlots };
-  }
-
-  const todayDateStr = normalizeHelsinkiDate(todayHelsinki);
-  const daysSinceEpoch = Math.round(
-    (parseIsoDateUtcMs(todayDateStr) - parseIsoDateUtcMs(epochDateStr)) / 86_400_000,
-  );
-  const startIndex = getCycleStartIndex(activeSlots);
-  const totalActive = activeSlots.length;
-  const todayIndex = (((startIndex + daysSinceEpoch) % totalActive) + totalActive) % totalActive;
-  if (activeSlots[todayIndex] === slot) return { relation: 'today', activeSlots };
-  if (daysSinceEpoch <= 0) return { relation: 'future', activeSlots };
-  if (daysSinceEpoch >= totalActive) return { relation: 'past', activeSlots };
-
-  for (let offset = 0; offset < daysSinceEpoch; offset += 1) {
-    if (activeSlots[(startIndex + offset) % totalActive] === slot) {
-      return { relation: 'past', activeSlots };
-    }
-  }
-  return { relation: 'future', activeSlots };
+  return resolveSlotScheduleInfo(activeSlots, epochDateStr, slot, todayHelsinki);
 }
 
 /**
@@ -201,6 +184,7 @@ export async function getPuzzleRowBySlot(
       'word_count',
       'pangram_count',
       'computed_data',
+      'frozen_at',
     ])
     .where('slot', '=', slot)
     .where('is_active', '=', 1)
@@ -220,16 +204,21 @@ export async function getPuzzleRowBySlot(
     word_count: toNumOrNull(row.word_count),
     pangram_count: toNumOrNull(row.pangram_count),
     computed_data: row.computed_data ?? null,
+    frozen_at: row.frozen_at ?? null,
   };
 }
 
 async function resolveOrBackfillPuzzleData(
   db: Kysely<Database>,
   row: PuzzleRow,
+  airDateToFreeze: string | null = null,
 ): Promise<PuzzleData> {
+  const needsFreezeStamp = airDateToFreeze !== null && !row.frozen_at;
   const precomputed = parseComputedPuzzleData(row.computed_data);
   if (precomputed) {
-    if (row.max_score === null || row.word_count === null || row.pangram_count === null) {
+    const needsMeta =
+      row.max_score === null || row.word_count === null || row.pangram_count === null;
+    if (needsMeta) {
       await runSingleWriteWithRetry(() =>
         db
           .updateTable('puzzles')
@@ -237,6 +226,7 @@ async function resolveOrBackfillPuzzleData(
             max_score: precomputed.max_score,
             word_count: precomputed.hint_data.word_count,
             pangram_count: precomputed.hint_data.pangram_count,
+            ...(needsFreezeStamp ? { frozen_at: airDateToFreeze } : {}),
           })
           .where('slot', '=', row.slot)
           .where((eb) =>
@@ -244,10 +234,13 @@ async function resolveOrBackfillPuzzleData(
               eb('max_score', 'is', null),
               eb('word_count', 'is', null),
               eb('pangram_count', 'is', null),
+              ...(needsFreezeStamp ? [eb('frozen_at', 'is', null)] : []),
             ]),
           )
           .execute(),
       );
+    } else if (needsFreezeStamp) {
+      await stampPuzzleFrozenIfReached(db, row.slot, airDateToFreeze);
     }
     return precomputed;
   }
@@ -264,6 +257,7 @@ async function resolveOrBackfillPuzzleData(
         word_count: computed.hint_data.word_count,
         pangram_count: computed.hint_data.pangram_count,
         computed_data: computedJson,
+        ...(needsFreezeStamp ? { frozen_at: airDateToFreeze } : {}),
       })
       .where('slot', '=', row.slot)
       .where((eb) =>
@@ -275,6 +269,7 @@ async function resolveOrBackfillPuzzleData(
           eb('word_count', 'is', null),
           eb('pangram_count', 'is', null),
           eb('max_score', 'is', null),
+          ...(needsFreezeStamp ? [eb('frozen_at', 'is', null)] : []),
         ]),
       )
       .execute(),
@@ -319,6 +314,7 @@ export async function getFullPuzzleBySlot(
   slot: number,
   preloadedActiveSlots?: number[],
   preloadedRow?: PuzzleRow | null,
+  airDateToFreeze?: string | null,
 ): Promise<FullPuzzleData | null> {
   const [row, activeSlots] =
     preloadedActiveSlots !== undefined && preloadedRow !== undefined
@@ -342,7 +338,7 @@ export async function getFullPuzzleBySlot(
   const totalActive = activeSlots.length;
   const centerNormalized = row.center.trim().toLowerCase();
   const outerLetters = parseOuterLetters(row.letters, centerNormalized);
-  const computed = await resolveOrBackfillPuzzleData(db, row);
+  const computed = await resolveOrBackfillPuzzleData(db, row, airDateToFreeze ?? null);
 
   return {
     center: centerNormalized,
@@ -367,7 +363,8 @@ export async function getFullPuzzleForDate(
   if (slot === null) {
     return null;
   }
-  return getFullPuzzleBySlot(db, slot, activeSlots);
+  const airDate = getScheduledAirDateIfReached(activeSlots, epochDateStr, slot);
+  return getFullPuzzleBySlot(db, slot, activeSlots, undefined, airDate);
 }
 
 /**

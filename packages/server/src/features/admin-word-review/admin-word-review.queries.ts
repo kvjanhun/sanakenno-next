@@ -7,6 +7,10 @@ import {
 import { sql, type Kysely } from 'kysely';
 import type { Database } from '../../db/schema.js';
 import {
+  isWordFormableByPuzzle,
+  listUnfrozenActivePuzzles,
+} from '../puzzle/puzzle-freeze.queries.js';
+import {
   getWordlist,
   isFinnishAlphabetOnly,
   loadWordlist,
@@ -14,28 +18,15 @@ import {
   normalizeWord,
 } from '../puzzle/wordlist.js';
 
-function normalizeLettersKey(letters: string): string {
-  const chars = Array.from(letters.toLowerCase().replace(/[^a-zåäö]/g, ''));
-  return Array.from(new Set(chars)).sort().join('');
-}
-
-function countAffectedActivePuzzles(
+function countAffectedUnfrozenPuzzles(
   word: string,
-  activePuzzles: Array<{ letters: string; center: string }>,
+  unfrozenPuzzles: Array<{ letters: string; center: string }>,
 ): number {
   let count = 0;
-  for (const p of activePuzzles) {
-    const centerChar = p.center.trim().toLowerCase();
-    if (!centerChar || !word.includes(centerChar)) continue;
-    const letterSet = new Set(Array.from(normalizeLettersKey(p.letters)));
-    let ok = true;
-    for (const ch of word) {
-      if (!letterSet.has(ch)) {
-        ok = false;
-        break;
-      }
+  for (const p of unfrozenPuzzles) {
+    if (isWordFormableByPuzzle(word, p.letters, p.center)) {
+      count += 1;
     }
-    if (ok) count += 1;
   }
   return count;
 }
@@ -49,7 +40,7 @@ export async function getNextWordReviewCandidate(
   }
   const kotusWords = getWordlist();
 
-  const [aggRows, decidedRows, blockedRows, activePuzzles] = await Promise.all([
+  const [aggRows, decidedRows, blockedRows, unfrozenPuzzles] = await Promise.all([
     sql<{
       word: string;
       total_count: number;
@@ -68,7 +59,7 @@ export async function getNextWordReviewCandidate(
     `.execute(db),
     db.selectFrom('word_decisions').select('word').execute(),
     db.selectFrom('blocked_words').select('word').execute(),
-    db.selectFrom('puzzles').select(['letters', 'center']).where('is_active', '=', 1).execute(),
+    listUnfrozenActivePuzzles(db),
   ]);
 
   const decidedSet = new Set(decidedRows.map((r) => normalizeWord(r.word)));
@@ -114,7 +105,7 @@ export async function getNextWordReviewCandidate(
       days_count: top.days_count,
       first_seen: top.first_seen,
       last_seen: top.last_seen,
-      affected_puzzles: countAffectedActivePuzzles(top.word, activePuzzles),
+      affected_puzzles: countAffectedUnfrozenPuzzles(top.word, unfrozenPuzzles),
       is_likely_inflection: isLikelyInflectedGuess(top.word, new Set()),
     },
     remaining_count: eligible.length,

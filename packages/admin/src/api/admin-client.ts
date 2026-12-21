@@ -126,6 +126,10 @@ export async function adminGetPuzzleVariations(
     center: string;
     variations: VariationData[];
     is_active: boolean;
+    is_frozen?: boolean;
+    frozen_at?: string | null;
+    frozen_words?: string[];
+    frozen_max_score?: number;
   }>(
     await adminApiClient.api.admin.puzzle.variations.$get(
       { query },
@@ -163,7 +167,7 @@ export async function adminGetBlocked(csrfToken: string) {
 }
 
 export async function adminBlockWord(csrfToken: string, word: string) {
-  return unwrapRpcJson(
+  return unwrapJson<{ status: 'blocked'; word: string; affected_puzzles: number }>(
     await adminApiClient.api.admin.block.$post(
       { json: { word } },
       { headers: csrfHeaders(csrfToken) },
@@ -173,7 +177,7 @@ export async function adminBlockWord(csrfToken: string, word: string) {
 }
 
 export async function adminUnblockWord(csrfToken: string, id: number) {
-  return unwrapRpcJson(
+  return unwrapJson<{ status: 'unblocked'; id: number; affected_puzzles: number }>(
     await adminApiClient.api.admin.block[':id'].$delete(
       { param: { id: String(id) } },
       { headers: csrfHeaders(csrfToken) },

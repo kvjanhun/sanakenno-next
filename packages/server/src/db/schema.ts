@@ -9,6 +9,7 @@ export interface PuzzlesTable {
   word_count: Generated<number | null>;
   pangram_count: Generated<number | null>;
   computed_data: Generated<string | null>;
+  frozen_at: Generated<string | null>;
   created_at: Generated<string>;
   updated_at: Generated<string>;
 }

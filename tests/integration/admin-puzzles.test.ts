@@ -1,4 +1,5 @@
 import argon2 from 'argon2';
+import { getHelsinkiDateString } from '@sanakenno/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createAdminUser } from '../../packages/server/src/features/admin-auth/admin-auth.queries.js';
 import {
@@ -384,68 +385,71 @@ describe('Admin Auth & Puzzle Editor (Kysely + Hono integration)', () => {
   });
 
   describe('Word Blocking & Preview', () => {
-    it('blocks a word, recomputes affected puzzles.max_score, rejects duplicates with 409, and unblocks', async () => {
-      // Ensure initial max_score is populated on slot 1
+    it('blocks a word, recomputes unfrozen future puzzles while keeping frozen puzzles intact, rejects duplicates with 409, and unblocks', async () => {
+      // epoch_date = today -> slot 1 is frozen (today); slot 3 is future (unfrozen, contains 'kana')
+      await harness.db
+        .updateTable('config')
+        .set({ value: getHelsinkiDateString() })
+        .where('key', '=', 'epoch_date')
+        .execute();
+
       await harness.client.api.admin.puzzle.center.$post(
-        { json: { slot: 1, center: 'a' } },
+        { json: { slot: 3, center: 'k' } },
         { headers: adminHeaders() },
       );
-      const slot1Before = await harness.db
+      const slot3Before = await harness.db
         .selectFrom('puzzles')
         .select('max_score')
-        .where('slot', '=', 1)
+        .where('slot', '=', 3)
         .executeTakeFirstOrThrow();
 
       const previewBefore = await harness.client.api.admin.preview.$post(
-        { json: { letters: 'a,e,i,k,l,n,s', center: 'a' } },
+        { json: { letters: 'a,e,i,k,l,n,s', center: 'k' } },
         { headers: adminHeaders() },
       );
-      const beforeData = (await previewBefore.json()) as unknown as { words: string[] };
-      expect(beforeData.words).toContain('kana');
+      expect(((await previewBefore.json()) as unknown as { words: string[] }).words).toContain(
+        'kana',
+      );
 
       const blockRes = await harness.client.api.admin.block.$post(
         { json: { word: 'kana' } },
         { headers: adminHeaders() },
       );
       expect(blockRes.status).toBe(200);
+      expect(await blockRes.json()).toEqual({
+        status: 'blocked',
+        word: 'kana',
+        affected_puzzles: 1,
+      });
 
-      // Duplicate block returns 409 Conflict
       const dupBlockRes = await harness.client.api.admin.block.$post(
         { json: { word: 'kana' } },
         { headers: adminHeaders() },
       );
       expect(dupBlockRes.status).toBe(409);
 
-      // Persisted puzzles.max_score AND computed_data for affected slot 1 updated immediately
-      const slot1Blocked = await harness.db
+      const slot3Blocked = await harness.db
         .selectFrom('puzzles')
         .select(['max_score', 'computed_data'])
-        .where('slot', '=', 1)
+        .where('slot', '=', 3)
         .executeTakeFirstOrThrow();
-      expect(slot1Blocked.max_score).toBe(Number(slot1Before.max_score) - 1);
-      expect(slot1Blocked.computed_data).toBeTruthy();
-      expect((JSON.parse(slot1Blocked.computed_data!) as { words: string[] }).words).not.toContain(
+      expect(slot3Blocked.max_score).toBe(Number(slot3Before.max_score) - 1);
+      expect((JSON.parse(slot3Blocked.computed_data!) as { words: string[] }).words).not.toContain(
         'kana',
       );
 
-      // Player read immediately observes the blocked word removal without any cache invalidation
-      const puzzleAfterBlock = await harness.client.api.puzzle[':number'].$get({
-        param: { number: '1' },
-      });
-      expect(puzzleAfterBlock.status).toBe(200);
-      const puzzleAfterBlockBody = (await puzzleAfterBlock.json()) as { max_score: number };
-      expect(puzzleAfterBlockBody.max_score).toBe(Number(slot1Before.max_score) - 1);
-
       const previewAfter = await harness.client.api.admin.preview.$post(
-        { json: { letters: 'a,e,i,k,l,n,s', center: 'a' } },
+        { json: { letters: 'a,e,i,k,l,n,s', center: 'k' } },
         { headers: adminHeaders() },
       );
-      const afterData = (await previewAfter.json()) as unknown as { words: string[] };
-      expect(afterData.words).not.toContain('kana');
+      expect(((await previewAfter.json()) as unknown as { words: string[] }).words).not.toContain(
+        'kana',
+      );
 
       const listRes = await harness.client.api.admin.blocked.$get({}, { headers: adminHeaders() });
-      const listData = (await listRes.json()) as { blocked: Array<{ id: number; word: string }> };
-      const blockedId = listData.blocked.find((b) => b.word === 'kana')?.id;
+      const blockedId = (
+        (await listRes.json()) as { blocked: Array<{ id: number; word: string }> }
+      ).blocked.find((b) => b.word === 'kana')?.id;
       expect(blockedId).toBeTruthy();
 
       const unblockRes = await harness.client.api.admin.block[':id'].$delete(
@@ -454,14 +458,13 @@ describe('Admin Auth & Puzzle Editor (Kysely + Hono integration)', () => {
       );
       expect(unblockRes.status).toBe(200);
 
-      // Persisted puzzles.max_score and computed_data restored after unblock, and deleting non-existent id returns 404
-      const slot1Restored = await harness.db
+      const slot3Restored = await harness.db
         .selectFrom('puzzles')
         .select(['max_score', 'computed_data'])
-        .where('slot', '=', 1)
+        .where('slot', '=', 3)
         .executeTakeFirstOrThrow();
-      expect(slot1Restored.max_score).toBe(slot1Before.max_score);
-      expect((JSON.parse(slot1Restored.computed_data!) as { words: string[] }).words).toContain(
+      expect(slot3Restored.max_score).toBe(slot3Before.max_score);
+      expect((JSON.parse(slot3Restored.computed_data!) as { words: string[] }).words).toContain(
         'kana',
       );
 

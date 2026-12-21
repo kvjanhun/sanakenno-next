@@ -1,16 +1,20 @@
-import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
+import { isPangram, scoreWord, type HintData, type HintPangramDetail } from '@sanakenno/shared';
 import {
+  buildPuzzleDataFromWords,
+  hashWordDigest,
+  parseComputedPuzzleData,
+} from './wordlist-helpers.js';
+
+export {
+  buildPuzzleDataFromWords,
   isPangram,
   scoreWord,
-  matchSuffix,
+  parseComputedPuzzleData,
   type HintData,
   type HintPangramDetail,
-} from '@sanakenno/shared';
-import { parseComputedPuzzleData } from './wordlist-helpers.js';
-
-export { isPangram, scoreWord, parseComputedPuzzleData, type HintData, type HintPangramDetail };
+};
 
 const FINNISH_ALPHABET_ORDER = 'abcdefghijklmnopqrstuvwxyzåäö';
 
@@ -265,7 +269,7 @@ function parseLettersList(letters: string | string[]): string[] {
  * Compute the lowercase SHA-256 hex digest of a word.
  */
 export function hashWord(word: string): string {
-  return createHash('sha256').update(word).digest('hex');
+  return hashWordDigest(word);
 }
 
 /**
@@ -397,66 +401,8 @@ export function computePuzzle(
   extraWords: string[] = [],
 ): PuzzleData {
   const letterList = parseLettersList(letters);
-  const allLetterSet = new Set(letterList);
   const words = puzzleWords(letterList, center, blockedWords, {}, extraWords);
-
-  let maxScore = 0;
-  let pangramCount = 0;
-  const byLetter: Record<string, number> = {};
-  const byLength: Record<string, number> = {};
-  const byPair: Record<string, number> = {};
-  const matrix: Record<string, Record<string, number>> = {};
-  const pangramDetails: HintPangramDetail[] = [];
-  const bySuffix: Record<string, number> = {};
-
-  for (const word of words) {
-    maxScore += scoreWord(word, allLetterSet);
-    const firstLetter = word[0];
-    const lenKey = String(word.length);
-
-    if (isPangram(word, allLetterSet)) {
-      pangramCount += 1;
-      if (firstLetter) {
-        pangramDetails.push({ length: word.length, first_letter: firstLetter });
-      }
-    }
-
-    if (firstLetter) {
-      byLetter[firstLetter] = (byLetter[firstLetter] ?? 0) + 1;
-      if (!matrix[firstLetter]) {
-        matrix[firstLetter] = {};
-      }
-      matrix[firstLetter][lenKey] = (matrix[firstLetter][lenKey] ?? 0) + 1;
-    }
-
-    byLength[lenKey] = (byLength[lenKey] ?? 0) + 1;
-
-    const pair = word.slice(0, 2);
-    if (pair.length === 2) {
-      byPair[pair] = (byPair[pair] ?? 0) + 1;
-    }
-
-    const s = matchSuffix(word);
-    if (s) {
-      bySuffix[s] = (bySuffix[s] ?? 0) + 1;
-    }
-  }
-
-  return {
-    words,
-    word_hashes: words.map((w) => hashWord(w)),
-    max_score: maxScore,
-    hint_data: {
-      word_count: words.length,
-      pangram_count: pangramCount,
-      by_letter: byLetter,
-      by_length: byLength,
-      by_pair: byPair,
-      matrix,
-      pangram_details: pangramDetails,
-      suffixes: bySuffix,
-    },
-  };
+  return buildPuzzleDataFromWords(letterList, words);
 }
 
 /**

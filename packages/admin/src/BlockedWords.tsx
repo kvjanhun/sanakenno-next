@@ -18,6 +18,7 @@ export function BlockedWords(): React.JSX.Element {
   const queryClient = useQueryClient();
   const [newWord, setNewWord] = useState('');
   const [filter, setFilter] = useState('');
+  const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [mutationError, setMutationError] = useState<string | null>(null);
 
   const { data, error: queryError } = useQuery({
@@ -28,23 +29,45 @@ export function BlockedWords(): React.JSX.Element {
 
   const blockMutation = useMutation({
     mutationFn: (word: string) => adminBlockWord(csrfToken!, word),
-    onSuccess: async () => {
+    onSuccess: async (res, word) => {
       setNewWord('');
       setMutationError(null);
+      const count =
+        res && typeof res === 'object' && typeof res.affected_puzzles === 'number'
+          ? res.affected_puzzles
+          : null;
+      const blockedWord =
+        res && typeof res === 'object' && typeof res.word === 'string' ? res.word : word;
+      setStatusMessage(
+        count !== null
+          ? `Sana "${blockedWord}" estetty (${count} tulevaa peliä päivitetty; jäädytetyt pelit säilyvät ennallaan).`
+          : `Sana "${blockedWord}" estetty tulevista peleistä.`,
+      );
       await queryClient.invalidateQueries({ queryKey: ['admin', 'blocked'] });
     },
     onError: (err: unknown) => {
+      setStatusMessage(null);
       setMutationError(err instanceof Error ? err.message : 'Sanan esto epäonnistui');
     },
   });
 
   const unblockMutation = useMutation({
     mutationFn: (id: number) => adminUnblockWord(csrfToken!, id),
-    onSuccess: async () => {
+    onSuccess: async (res) => {
       setMutationError(null);
+      const count =
+        res && typeof res === 'object' && 'affected_puzzles' in res
+          ? Number((res as { affected_puzzles?: number }).affected_puzzles ?? 0)
+          : null;
+      setStatusMessage(
+        count !== null
+          ? `Esto poistettu (${count} tulevaa peliä päivitetty; jäädytetyt pelit säilyvät ennallaan).`
+          : 'Esto poistettu tulevista peleistä.',
+      );
       await queryClient.invalidateQueries({ queryKey: ['admin', 'blocked'] });
     },
     onError: (err: unknown) => {
+      setStatusMessage(null);
       setMutationError(err instanceof Error ? err.message : 'Eston poisto epäonnistui');
     },
   });
@@ -74,8 +97,12 @@ export function BlockedWords(): React.JSX.Element {
 
   return (
     <div className="space-y-6 text-sm" style={{ color: 'var(--color-text-primary)' }}>
-      <AdminPageHeader title="Estetyt sanat" subtitle={`Yhteensä: ${blocked.length} sanaa`} />
+      <AdminPageHeader
+        title="Estetyt sanat"
+        subtitle={`Yhteensä: ${blocked.length} sanaa · Vaikuttaa vain tuleviin peleihin`}
+      />
 
+      {statusMessage && <AdminAlert variant="success">{statusMessage}</AdminAlert>}
       {error && <AdminAlert variant="error">{error}</AdminAlert>}
 
       <form

@@ -6,7 +6,7 @@ import {
 } from '@sanakenno/shared';
 import type { Kysely } from 'kysely';
 import type { Database } from '../../db/schema.js';
-import { parseComputedPuzzleData } from '../puzzle/wordlist.js';
+import { normalizeWord, parseComputedPuzzleData } from '../puzzle/wordlist.js';
 
 interface AchievementStatRow {
   rank: string;
@@ -232,10 +232,12 @@ export async function getHardestWordsAcrossPuzzles(
   db: Kysely<Database>,
   options: HardestWordsOptions,
 ): Promise<AdminHardestWordsResponse> {
-  const [findRows, activePuzzles] = await Promise.all([
+  const [findRows, activePuzzles, blockedRows] = await Promise.all([
     db.selectFrom('word_finds').select(['puzzle_number', 'word', 'count']).execute(),
     db.selectFrom('puzzles').select(['slot', 'computed_data']).where('is_active', '=', 1).execute(),
+    db.selectFrom('blocked_words').select('word').execute(),
   ]);
+  const blockedSet = new Set(blockedRows.map((r) => normalizeWord(r.word)));
 
   const findsBySlot = new Map<number, Map<string, number>>();
   const maxBySlot = new Map<number, number>();
@@ -273,6 +275,7 @@ export async function getHardestWordsAcrossPuzzles(
     const slotFinds = findsBySlot.get(slot);
 
     for (const word of parsed.words) {
+      if (blockedSet.has(normalizeWord(word))) continue;
       let entry = statsByWord.get(word);
       if (!entry) {
         entry = { puzzles_appeared: 0, total_finds: 0, estimated_players: 0 };

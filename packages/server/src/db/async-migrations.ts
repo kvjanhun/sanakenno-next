@@ -4,6 +4,7 @@ import {
   backfillMissingActivePuzzlesAsync,
   consolidateLegacyPlayerStatsAsync,
   ensureColumnAsync,
+  freezeReachedPuzzlesAndRollbackPostFreezeCustomWordsAsync,
   hasTableAsync,
   recomputeActivePuzzlesAffectedByWordsAsync,
   repairIsDailyFromStartedAtAsync,
@@ -226,10 +227,11 @@ export const ASYNC_MIGRATIONS: readonly AsyncMigration[] = [
       await seedCuratedBlockedWordsAsync(db, ['mulkku', ...EMPIRICAL_UNFINDABLE_BLOCKED_WORDS]);
     },
     async postUp(db) {
-      await recomputeActivePuzzlesAffectedByWordsAsync(db, [
-        'mulkku',
-        ...EMPIRICAL_UNFINDABLE_BLOCKED_WORDS,
-      ]);
+      await recomputeActivePuzzlesAffectedByWordsAsync(
+        db,
+        ['mulkku', ...EMPIRICAL_UNFINDABLE_BLOCKED_WORDS],
+        { skipFrozen: false },
+      );
     },
   },
   {
@@ -248,6 +250,17 @@ export const ASYNC_MIGRATIONS: readonly AsyncMigration[] = [
         CREATE INDEX IF NOT EXISTS idx_word_decisions_decision
           ON word_decisions(decision)
       `.execute(db);
+    },
+  },
+  {
+    version: '0014-freeze-scheduled-puzzles',
+    description:
+      'Add puzzles.frozen_at, stamp scheduled/past puzzles, and retroactively strip post-freeze accepted custom words lock-free',
+    async up(db) {
+      await ensureColumnAsync(db, 'puzzles', 'frozen_at', 'TEXT DEFAULT NULL');
+    },
+    async postUp(db) {
+      await freezeReachedPuzzlesAndRollbackPostFreezeCustomWordsAsync(db);
     },
   },
 ];

@@ -102,7 +102,7 @@ describe('WordReview admin queue UI', () => {
       expect(screen.getByText('Mahdollinen taivutusmuoto')).toBeInTheDocument();
       expect(screen.getByText('14 kertaa')).toBeInTheDocument();
       expect(screen.getByText('5 eri päivänä')).toBeInTheDocument();
-      expect(screen.getByText('3 aktiiviseen peliin')).toBeInTheDocument();
+      expect(screen.getByText('3 tulevaan peliin')).toBeInTheDocument();
       expect(screen.getByText('pitsa')).toBeInTheDocument();
     });
 

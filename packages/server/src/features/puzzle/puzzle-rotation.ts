@@ -5,6 +5,7 @@ export type SlotScheduleRelation = 'past' | 'today' | 'future' | 'inactive';
 export interface SlotScheduleInfo {
   relation: SlotScheduleRelation;
   activeSlots: number[];
+  airDateIfReached?: string | null;
 }
 
 export function parseOuterLetters(letters: string, centerNormalized: string): string[] {
@@ -81,4 +82,85 @@ export function computeDaysRemainingInCycle(
   const totalActive = activeSlots.length;
   const cycleOffset = (((index - startIndex) % totalActive) + totalActive) % totalActive;
   return totalActive - cycleOffset;
+}
+
+/**
+ * Return the puzzle slot's first scheduled `Europe/Helsinki` air date (`YYYY-MM-DD`) iff its
+ * scheduled day has already arrived (`today` or `past`), or `null` if strictly future or inactive.
+ */
+export function getScheduledAirDateIfReached(
+  activeSlots: number[],
+  epochDateStr: string,
+  slot: number,
+  todayHelsinki: string | Date = new Date(),
+): string | null {
+  if (activeSlots.length === 0) return null;
+  const slotIndex = activeSlots.indexOf(slot);
+  if (slotIndex === -1) return null;
+
+  const todayDateStr = normalizeHelsinkiDate(todayHelsinki);
+  const daysSinceEpoch = Math.round(
+    (parseIsoDateUtcMs(todayDateStr) - parseIsoDateUtcMs(epochDateStr)) / 86_400_000,
+  );
+  if (daysSinceEpoch < 0) return null;
+
+  const startIndex = getCycleStartIndex(activeSlots);
+  const totalActive = activeSlots.length;
+  const cycleOffset = (((slotIndex - startIndex) % totalActive) + totalActive) % totalActive;
+  if (cycleOffset > daysSinceEpoch) return null;
+
+  return addDaysToIsoDate(epochDateStr, cycleOffset);
+}
+
+export function resolveSlotScheduleInfo(
+  activeSlots: number[],
+  epochDateStr: string,
+  slot: number,
+  todayHelsinki: string | Date = new Date(),
+): SlotScheduleInfo {
+  if (!activeSlots.includes(slot)) {
+    return { relation: 'inactive', activeSlots, airDateIfReached: null };
+  }
+  const todayDateStr = normalizeHelsinkiDate(todayHelsinki);
+  const todaySlot = computePuzzleSlotForDate(activeSlots, epochDateStr, todayDateStr);
+  const airDateIfReached = getScheduledAirDateIfReached(
+    activeSlots,
+    epochDateStr,
+    slot,
+    todayDateStr,
+  );
+  if (todaySlot === slot) return { relation: 'today', activeSlots, airDateIfReached };
+  if (airDateIfReached !== null) return { relation: 'past', activeSlots, airDateIfReached };
+  return { relation: 'future', activeSlots, airDateIfReached: null };
+}
+
+/** Return true when a puzzle is frozen either by explicit DB stamp or by reached schedule date. */
+export function isPuzzleFrozen(
+  frozenAt: string | null | undefined,
+  airDateIfReached: string | null,
+): boolean {
+  return Boolean(frozenAt) || airDateIfReached !== null;
+}
+
+/** Return the durable freeze date (`YYYY-MM-DD`) for a frozen puzzle, or `null` if unfrozen. */
+export function resolveEffectiveFrozenAt(
+  frozenAt: string | null | undefined,
+  airDateIfReached: string | null,
+): string | null {
+  return frozenAt ?? airDateIfReached ?? null;
+}
+
+/** Convert a SQLite UTC timestamp (`YYYY-MM-DD HH:MM:SS` or ISO) into a Helsinki `YYYY-MM-DD` date. */
+export function parseSqliteUtcTimestampToHelsinkiDate(utcTimestamp: string): string | null {
+  const trimmed = utcTimestamp.trim();
+  if (!trimmed) return null;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return trimmed;
+  const iso = trimmed.includes('T')
+    ? trimmed.endsWith('Z') || /[+-]\d{2}:\d{2}$/.test(trimmed)
+      ? trimmed
+      : `${trimmed}Z`
+    : `${trimmed.replace(' ', 'T')}Z`;
+  const dt = new Date(iso);
+  if (Number.isNaN(dt.getTime())) return null;
+  return getHelsinkiDateString(dt);
 }

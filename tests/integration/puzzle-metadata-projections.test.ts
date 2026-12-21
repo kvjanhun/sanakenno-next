@@ -236,7 +236,12 @@ describe('Puzzle Scalar Metadata & Covered Projections (Spec 50 integration)', (
       max_score: expectedCenterE.max_score,
     });
 
-    // 4. Block pangram 'kansallinen' -> decrements both word_count and pangram_count on affected slots
+    // 4. Block pangram 'kansallinen' -> decrements both word_count and pangram_count on unfrozen future slotC
+    await harness.db
+      .updateTable('config')
+      .set({ value: getHelsinkiDateString() })
+      .where('key', '=', 'epoch_date')
+      .execute();
     const blockRes = await harness.app.request('/api/admin/block', {
       method: 'POST',
       headers: adminHeaders(),

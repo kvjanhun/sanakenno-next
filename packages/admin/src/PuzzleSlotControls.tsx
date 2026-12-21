@@ -24,6 +24,8 @@ interface PuzzleSlotControlsProps {
   variations: VariationData[];
   activeCenter: string;
   isActive: boolean;
+  isFrozen?: boolean;
+  frozenAt?: string | null;
   isDirty: boolean;
   saving: boolean;
   loading: boolean;
@@ -73,6 +75,8 @@ export function PuzzleSlotControls({
   variations,
   activeCenter,
   isActive,
+  isFrozen = false,
+  frozenAt = null,
   isDirty,
   saving,
   loading,
@@ -135,6 +139,18 @@ export function PuzzleSlotControls({
                     ? `Poistettu peli (slotti ${currentSlot})`
                     : 'Ei valittua peliä'}
               </h2>
+              {isFrozen && (
+                <span
+                  className="px-2 py-0.5 rounded-full text-[11px] font-semibold border tabular-nums"
+                  style={{
+                    backgroundColor: 'color-mix(in srgb, var(--color-accent) 12%, transparent)',
+                    borderColor: 'color-mix(in srgb, var(--color-accent) 30%, transparent)',
+                    color: 'var(--color-accent)',
+                  }}
+                >
+                  {frozenAt ? `Jäädytetty ${frozenAt}` : 'Jäädytetty'}
+                </span>
+              )}
               {isDirty && (
                 <span
                   className="px-2 py-0.5 rounded-full text-[11px] font-semibold"

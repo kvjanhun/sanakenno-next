@@ -18,6 +18,7 @@ import {
   getFullPuzzleBySlot,
   getSlotScheduleInfo,
 } from './puzzle.queries.js';
+import { getScheduledAirDateIfReached } from './puzzle-rotation.js';
 import { getCanonicalLemma, MIN_WORD_LENGTH, type FullPuzzleData } from './wordlist.js';
 
 export function isValidIsoCalendarDate(dateStr: string): boolean {
@@ -78,7 +79,13 @@ export function createPuzzleRoutes(db: Kysely<Database>) {
           return c.json({ error: 'Puzzle not found' }, 404);
         }
 
-        const data = await getFullPuzzleBySlot(db, slot, activeSlots);
+        const airDate = getScheduledAirDateIfReached(
+          activeSlots,
+          epochDateStr,
+          slot,
+          todayHelsinki,
+        );
+        const data = await getFullPuzzleBySlot(db, slot, activeSlots, undefined, airDate);
         if (!data) {
           return c.json({ error: 'Puzzle not found' }, 404);
         }
@@ -93,7 +100,7 @@ export function createPuzzleRoutes(db: Kysely<Database>) {
       }
 
       const slot = Number.parseInt(rawNumber, 10);
-      const { relation, activeSlots } = await getSlotScheduleInfo(
+      const { relation, activeSlots, airDateIfReached } = await getSlotScheduleInfo(
         db,
         slot,
         getHelsinkiDateString(),
@@ -105,7 +112,7 @@ export function createPuzzleRoutes(db: Kysely<Database>) {
         return c.json({ error: 'Future puzzles are not available' }, 403);
       }
 
-      const data = await getFullPuzzleBySlot(db, slot, activeSlots);
+      const data = await getFullPuzzleBySlot(db, slot, activeSlots, undefined, airDateIfReached);
       if (!data) {
         return c.json({ error: 'Puzzle not found' }, 404);
       }
@@ -119,7 +126,7 @@ export function createPuzzleRoutes(db: Kysely<Database>) {
       }
 
       const slot = Number.parseInt(rawNumber, 10);
-      const { relation, activeSlots } = await getSlotScheduleInfo(
+      const { relation, activeSlots, airDateIfReached } = await getSlotScheduleInfo(
         db,
         slot,
         getHelsinkiDateString(),
@@ -131,7 +138,7 @@ export function createPuzzleRoutes(db: Kysely<Database>) {
         return c.json({ error: "Word list not available for today's or future puzzles" }, 403);
       }
 
-      const data = await getFullPuzzleBySlot(db, slot, activeSlots);
+      const data = await getFullPuzzleBySlot(db, slot, activeSlots, undefined, airDateIfReached);
       if (!data) {
         return c.json({ error: 'Puzzle not found' }, 404);
       }

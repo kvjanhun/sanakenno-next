@@ -11,6 +11,7 @@ export const BASELINE_STATEMENTS: readonly string[] = [
     word_count    INTEGER DEFAULT NULL,
     pangram_count INTEGER DEFAULT NULL,
     computed_data TEXT DEFAULT NULL,
+    frozen_at     TEXT DEFAULT NULL,
     created_at    TEXT NOT NULL DEFAULT (datetime('now')),
     updated_at    TEXT NOT NULL DEFAULT (datetime('now'))
 )`,

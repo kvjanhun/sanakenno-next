@@ -37,6 +37,10 @@ export function PuzzleEditor({
   const [activeCenter, setActiveCenter] = useState('');
   const [variations, setVariations] = useState<VariationData[]>([]);
   const [isActive, setIsActive] = useState(true);
+  const [isFrozen, setIsFrozen] = useState(false);
+  const [frozenAt, setFrozenAt] = useState<string | null>(null);
+  const [frozenWords, setFrozenWords] = useState<string[] | null>(null);
+  const [frozenMaxScore, setFrozenMaxScore] = useState<number | undefined>(undefined);
 
   const [jumpTarget, setJumpTarget] = useState('');
   const [swapTarget, setSwapTarget] = useState('');
@@ -87,6 +91,12 @@ export function PuzzleEditor({
     setActiveCenter(data.center);
     setVariations(data.variations);
     setIsActive(data.is_active);
+    setIsFrozen(Boolean(data.is_frozen));
+    setFrozenAt(data.frozen_at ?? null);
+    setFrozenWords(Array.isArray(data.frozen_words) ? data.frozen_words : null);
+    setFrozenMaxScore(
+      typeof data.frozen_max_score === 'number' ? data.frozen_max_score : undefined,
+    );
     setCurrentForceRequired(false);
     setJumpTarget(data.display_number !== null ? String(data.display_number) : '');
     setPreviewTarget({
@@ -114,9 +124,18 @@ export function PuzzleEditor({
   }, [prefillLetters, onPrefillConsumed]);
 
   const isDirty = activeLetters !== savedLetters || activeCenter !== savedCenter;
-  const words = previewQuery.data?.words ?? [];
+  const showingSavedFrozenSnapshot =
+    !isDirty &&
+    isFrozen &&
+    frozenWords !== null &&
+    previewTarget?.lettersKey === savedLetters &&
+    previewTarget?.center === savedCenter;
+  const words = showingSavedFrozenSnapshot ? frozenWords : (previewQuery.data?.words ?? []);
+  const displayedMaxScore = showingSavedFrozenSnapshot
+    ? frozenMaxScore
+    : previewQuery.data?.max_score;
   const wordsLetters = previewTarget?.lettersKey ?? '';
-  const wordsLoading = previewQuery.isFetching;
+  const wordsLoading = showingSavedFrozenSnapshot ? false : previewQuery.isFetching;
   const loading = puzzleQuery.isFetching;
 
   const handleCenterSelect = (center: string) => {
@@ -309,10 +328,18 @@ export function PuzzleEditor({
 
   const handleBlockWord = async (word: string) => {
     if (!csrfToken) return;
-    if (!window.confirm(`Estä sana "${word}" pysyvästi?`)) return;
+    if (!window.confirm(`Estä sana "${word}" tulevista peleistä?`)) return;
     try {
-      await blockWordMutation.mutateAsync(word);
-      setStatusMessage(`Sana "${word}" estetty.`);
+      const res = await blockWordMutation.mutateAsync(word);
+      const count =
+        res && typeof res === 'object' && 'affected_puzzles' in res
+          ? Number((res as { affected_puzzles?: number }).affected_puzzles ?? 0)
+          : null;
+      setStatusMessage(
+        count !== null
+          ? `Sana "${word}" estetty (${count} tulevaa peliä päivitetty; jäädytetyt pelit säilyvät ennallaan).`
+          : `Sana "${word}" estetty.`,
+      );
       setStatusType('success');
     } catch (err: unknown) {
       setStatusMessage(err instanceof Error ? err.message : 'Sanan esto epäonnistui');
@@ -344,6 +371,8 @@ export function PuzzleEditor({
             variations={variations}
             activeCenter={activeCenter}
             isActive={isActive}
+            isFrozen={isFrozen}
+            frozenAt={frozenAt}
             isDirty={isDirty}
             saving={saving}
             loading={loading}
@@ -424,7 +453,7 @@ export function PuzzleEditor({
           <AdminWordListPanel
             words={words}
             letters={wordsLetters || activeLetters || newLetters}
-            maxScore={previewQuery.data?.max_score}
+            maxScore={displayedMaxScore}
             loading={wordsLoading}
             onBlock={(word) => void handleBlockWord(word)}
           />

@@ -2,11 +2,15 @@ import { getHelsinkiDateString, type StatsRecord } from '@sanakenno/shared';
 import { sql, type Kysely } from 'kysely';
 import { getAcceptedCustomWords } from '../features/puzzle/custom-words.queries.js';
 import {
-  computePuzzle,
-  getWordlist,
-  loadWordlist,
-  normalizeWord,
-} from '../features/puzzle/wordlist.js';
+  freezeReachedPuzzlesAndRollbackPostFreezeCustomWordsAsync,
+  recomputeActivePuzzlesAffectedByWordsAsync,
+} from '../features/puzzle/puzzle-freeze.queries.js';
+import { computePuzzle, getWordlist, loadWordlist } from '../features/puzzle/wordlist.js';
+
+export {
+  freezeReachedPuzzlesAndRollbackPostFreezeCustomWordsAsync,
+  recomputeActivePuzzlesAffectedByWordsAsync,
+};
 import { CURATED_BLOCKED_WORDS } from './baseline-sql.js';
 import { runSingleWriteWithRetry } from './retry.js';
 import type { Database } from './schema.js';
@@ -305,92 +309,4 @@ export async function repairIsDailyFromStartedAtAsync(db: Kysely<Database>): Pro
       }),
     );
   }
-}
-
-function isWordFormableByPuzzle(word: string, letters: string, center: string): boolean {
-  const centerChar = center.trim().toLowerCase();
-  if (!centerChar || !word.includes(centerChar)) return false;
-  const letterSet = new Set(Array.from(normalizeLettersKeyForMigration(letters)));
-  for (const ch of word) {
-    if (!letterSet.has(ch)) return false;
-  }
-  return true;
-}
-
-/**
- * Recompute only active puzzles whose (letters, center) can form at least one word in `words`.
- * Deduplicates affected slots and writes in bounded chunks of 5 via single-write retry.
- */
-export async function recomputeActivePuzzlesAffectedByWordsAsync(
-  db: Kysely<Database>,
-  words: readonly string[],
-): Promise<number> {
-  if (!(await hasTableAsync(db, 'puzzles')) || words.length === 0) return 0;
-
-  if (getWordlist().size === 0) {
-    loadWordlist();
-  }
-  if (getWordlist().size === 0) return 0;
-
-  const normalizedTargets = Array.from(
-    new Set(words.map((w) => normalizeWord(w)).filter((w) => w.length >= 4)),
-  );
-  if (normalizedTargets.length === 0) return 0;
-
-  const activeRows = await db
-    .selectFrom('puzzles')
-    .select(['slot', 'letters', 'center'])
-    .where('is_active', '=', 1)
-    .orderBy('slot', 'asc')
-    .execute();
-
-  const affectedMap = new Map<number, { slot: number; letters: string; center: string }>();
-  for (const row of activeRows) {
-    const slot = Number(row.slot);
-    if (affectedMap.has(slot)) continue;
-    const isAffected = normalizedTargets.some((word) =>
-      isWordFormableByPuzzle(word, row.letters, row.center),
-    );
-    if (isAffected) {
-      affectedMap.set(slot, { slot, letters: row.letters, center: row.center });
-    }
-  }
-
-  const affectedRows = Array.from(affectedMap.values());
-  if (affectedRows.length === 0) return 0;
-
-  const [blockedRows, extraWords] = await Promise.all([
-    (await hasTableAsync(db, 'blocked_words'))
-      ? db.selectFrom('blocked_words').select('word').orderBy('word', 'asc').execute()
-      : Promise.resolve([]),
-    getAcceptedCustomWords(db),
-  ]);
-  const blockedWords = blockedRows.map((r) => r.word);
-
-  const CHUNK_SIZE = 5;
-  for (let i = 0; i < affectedRows.length; i += CHUNK_SIZE) {
-    const chunk = affectedRows.slice(i, i + CHUNK_SIZE);
-    await Promise.all(
-      chunk.map(async (row) => {
-        const computed = computePuzzle(row.letters, row.center, blockedWords, extraWords);
-        const computedJson = JSON.stringify(computed);
-        await runSingleWriteWithRetry(() =>
-          db
-            .updateTable('puzzles')
-            .set({
-              max_score: computed.max_score,
-              word_count: computed.hint_data.word_count,
-              pangram_count: computed.hint_data.pangram_count,
-              computed_data: computedJson,
-              updated_at: sql`datetime('now')`,
-            })
-            .where('slot', '=', row.slot)
-            .where('is_active', '=', 1)
-            .execute(),
-        );
-      }),
-    );
-  }
-
-  return affectedRows.length;
 }

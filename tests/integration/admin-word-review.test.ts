@@ -1,4 +1,5 @@
 import argon2 from 'argon2';
+import { getHelsinkiDateString } from '@sanakenno/shared';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createAdminUser } from '../../packages/server/src/features/admin-auth/admin-auth.queries.js';
 import { resetLoginRateLimit } from '../../packages/server/src/features/admin-auth/admin-auth.routes.js';
@@ -24,7 +25,8 @@ describe('Admin Word Review Queue & Custom Words (Kysely + Hono integration)', (
     const hash = await argon2.hash('admin-word-review-secret');
     await createAdminUser(harness.db, 'admin', hash);
 
-    const computed1 = computePuzzle('a,e,i,k,l,n,s', 'a');
+    const computedFrozen = computePuzzle('a,e,i,k,l,n,s', 'a');
+    const computedFuture = computePuzzle('a,e,i,k,l,n,s', 'a');
     await harness.db
       .insertInto('puzzles')
       .values([
@@ -33,17 +35,28 @@ describe('Admin Word Review Queue & Custom Words (Kysely + Hono integration)', (
           letters: 'a,e,i,k,l,n,s',
           center: 'a',
           is_active: 1,
-          max_score: computed1.max_score,
-          word_count: computed1.hint_data.word_count,
-          pangram_count: computed1.hint_data.pangram_count,
-          computed_data: JSON.stringify(computed1),
+          max_score: computedFrozen.max_score,
+          word_count: computedFrozen.hint_data.word_count,
+          pangram_count: computedFrozen.hint_data.pangram_count,
+          computed_data: JSON.stringify(computedFrozen),
+        },
+        {
+          slot: 2,
+          letters: 'a,e,i,k,l,n,s',
+          center: 'a',
+          is_active: 1,
+          max_score: computedFuture.max_score,
+          word_count: computedFuture.hint_data.word_count,
+          pangram_count: computedFuture.hint_data.pangram_count,
+          computed_data: JSON.stringify(computedFuture),
         },
       ])
       .execute();
 
+    // Epoch = today -> slot 1 is today (frozen), slot 2 is strictly future (unfrozen)
     await harness.db
       .insertInto('config')
-      .values({ key: 'epoch_date', value: '2026-01-01' })
+      .values({ key: 'epoch_date', value: getHelsinkiDateString() })
       .execute();
 
     const loginRes = await harness.client.api.auth.login.$post({
@@ -192,20 +205,29 @@ describe('Admin Word Review Queue & Custom Words (Kysely + Hono integration)', (
     expect(accepted).toEqual({ word: 'alasi', decision: 'accepted', affected_puzzles: 1 });
     expect(getWordlist().has('alasi')).toBe(false); // Global Kotus wordlist never mutated
 
-    // Verify slot 1 computed_data now includes 'alasi'
-    const rowAfterAccept = await harness.db
-      .selectFrom('puzzles')
-      .select(['computed_data', 'word_count'])
-      .where('slot', '=', 1)
-      .executeTakeFirstOrThrow();
-    const parsedAfterAccept = JSON.parse(rowAfterAccept.computed_data!) as { words: string[] };
-    expect(parsedAfterAccept.words).toContain('alasi');
-
-    // Verify GET /api/puzzle/1 exposes the exact new word hash for 'alasi'
-    const puzzleRes = await harness.app.request('/api/puzzle/1');
-    expect(puzzleRes.status).toBe(200);
-    const puzzleBody = (await puzzleRes.json()) as { word_hashes: string[] };
-    expect(puzzleBody.word_hashes).toContain(hashWord('alasi'));
+    // Verify future slot 2 computed_data now includes 'alasi' and its hash, while frozen slot 1 stays untouched
+    const [frozenRowAfterAccept, futureRowAfterAccept] = await Promise.all([
+      harness.db
+        .selectFrom('puzzles')
+        .select(['computed_data', 'word_count'])
+        .where('slot', '=', 1)
+        .executeTakeFirstOrThrow(),
+      harness.db
+        .selectFrom('puzzles')
+        .select(['computed_data', 'word_count'])
+        .where('slot', '=', 2)
+        .executeTakeFirstOrThrow(),
+    ]);
+    const parsedFrozenAfterAccept = JSON.parse(frozenRowAfterAccept.computed_data!) as {
+      words: string[];
+    };
+    const parsedFutureAfterAccept = JSON.parse(futureRowAfterAccept.computed_data!) as {
+      words: string[];
+      word_hashes: string[];
+    };
+    expect(parsedFrozenAfterAccept.words).not.toContain('alasi');
+    expect(parsedFutureAfterAccept.words).toContain('alasi');
+    expect(parsedFutureAfterAccept.word_hashes).toContain(hashWord('alasi'));
 
     // Reject 'kalske'
     const rejectRes = await harness.app.request('/api/admin/word-review', {
@@ -244,7 +266,7 @@ describe('Admin Word Review Queue & Custom Words (Kysely + Hono integration)', (
     expect(emptyBody.candidate).toBeNull();
     expect(emptyBody.remaining_count).toBe(0);
 
-    // Delete accepted 'alasi' -> removes from slot 1 computed_data
+    // Delete accepted 'alasi' -> removes from future slot 2 computed_data
     const delRes = await harness.app.request('/api/admin/word-review/decisions/alasi', {
       method: 'DELETE',
       headers: adminHeaders(),
@@ -254,12 +276,12 @@ describe('Admin Word Review Queue & Custom Words (Kysely + Hono integration)', (
     const rowAfterDelete = await harness.db
       .selectFrom('puzzles')
       .select(['computed_data'])
-      .where('slot', '=', 1)
+      .where('slot', '=', 2)
       .executeTakeFirstOrThrow();
     const parsedAfterDelete = JSON.parse(rowAfterDelete.computed_data!) as { words: string[] };
     expect(parsedAfterDelete.words).not.toContain('alasi');
 
-    // Re-accept 'alasi' and then flip it directly to 'rejected' via POST -> must recompute and remove it
+    // Re-accept 'alasi' and then flip it directly to 'rejected' via POST -> must recompute future slot 2 and remove it
     const reAcceptRes = await harness.app.request('/api/admin/word-review', {
       method: 'POST',
       headers: { ...adminHeaders(), 'Content-Type': 'application/json' },
@@ -283,7 +305,7 @@ describe('Admin Word Review Queue & Custom Words (Kysely + Hono integration)', (
     const rowAfterFlip = await harness.db
       .selectFrom('puzzles')
       .select(['computed_data'])
-      .where('slot', '=', 1)
+      .where('slot', '=', 2)
       .executeTakeFirstOrThrow();
     const parsedAfterFlip = JSON.parse(rowAfterFlip.computed_data!) as { words: string[] };
     expect(parsedAfterFlip.words).not.toContain('alasi');

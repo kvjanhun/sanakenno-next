@@ -22,6 +22,12 @@ import {
 } from '../admin-auth/admin-auth.middleware.js';
 import { insertAdminLog } from '../admin-auth/admin-auth.queries.js';
 import { getWordlistsConfig } from '../puzzle/custom-words.queries.js';
+import { recomputeActivePuzzlesAffectedByWordsAsync } from '../puzzle/puzzle-freeze.queries.js';
+import {
+  getScheduledAirDateIfReached,
+  isPuzzleFrozen,
+  resolveEffectiveFrozenAt,
+} from '../puzzle/puzzle-rotation.js';
 import {
   computePuzzleSlotForDate,
   getActiveSlots,
@@ -30,7 +36,12 @@ import {
   totalPuzzles,
 } from '../puzzle/puzzle.queries.js';
 import { isValidIsoCalendarDate } from '../puzzle/puzzle.routes.js';
-import { computePuzzle, computeVariations, FINNISH_LETTERS } from '../puzzle/wordlist.js';
+import {
+  computePuzzle,
+  computeVariations,
+  FINNISH_LETTERS,
+  parseComputedPuzzleData,
+} from '../puzzle/wordlist.js';
 import {
   buildAdminSchedule,
   deleteBlockedWord,
@@ -41,32 +52,11 @@ import {
   insertBlockedWord,
   insertOrUpdatePuzzle,
   normalizeLettersKey,
-  recomputeAffectedPuzzlesForWord,
+  parseAdminLetters as parseLetters,
   softDeletePuzzle,
   swapPuzzles,
   updatePuzzleCenter,
 } from './admin-puzzles.queries.js';
-
-function parseLetters(raw: unknown): string[] | null {
-  if (Array.isArray(raw)) {
-    const list = raw.map((l) => String(l).trim().toLowerCase()).filter((l) => l.length === 1);
-    return list.length === 7 && new Set(list).size === 7 ? list : null;
-  }
-  if (typeof raw === 'string') {
-    const cleaned = raw.toLowerCase().trim();
-    let list: string[];
-    if (cleaned.includes(',') || cleaned.includes(' ')) {
-      list = cleaned
-        .split(/[,\s]+/)
-        .map((l) => l.trim())
-        .filter(Boolean);
-    } else {
-      list = Array.from(cleaned);
-    }
-    return list.length === 7 && new Set(list).size === 7 ? list : null;
-  }
-  return null;
-}
 
 export function createAdminPuzzleRoutes(db: Kysely<Database>) {
   const authMiddleware = requireAdminAuth(db);
@@ -302,9 +292,10 @@ export function createAdminPuzzleRoutes(db: Kysely<Database>) {
       }
 
       if (requestedDisplay !== null || requestedSlot !== null) {
-        const [wordlists, activeSlots, preloadedPuzzle] = await Promise.all([
+        const [wordlists, activeSlots, epochDate, preloadedPuzzle] = await Promise.all([
           getWordlistsConfig(db),
           getActiveSlots(db),
+          getEpochDate(db),
           requestedSlot !== null ? getPuzzleBySlot(db, requestedSlot) : Promise.resolve(undefined),
         ]);
 
@@ -324,14 +315,31 @@ export function createAdminPuzzleRoutes(db: Kysely<Database>) {
           return c.json({ error: 'Pelin kirjaimet ovat virheelliset' }, 500);
         }
 
+        const airDate =
+          puzzle.is_active === 1
+            ? getScheduledAirDateIfReached(activeSlots, epochDate, slot)
+            : null;
+        const isFrozen = isPuzzleFrozen(puzzle.frozen_at, airDate);
+        const frozenAt = resolveEffectiveFrozenAt(puzzle.frozen_at, airDate);
+        const frozenComputed = isFrozen ? parseComputedPuzzleData(puzzle.computed_data) : null;
+
         const variations = computeVariations(
           letters,
           wordlists.blockedWords,
           wordlists.extraWords,
-        ).map((v) => ({
-          ...v,
-          is_active: v.center === puzzle.center,
-        }));
+        ).map((v) => {
+          const isActiveCenter = v.center === puzzle.center;
+          if (isActiveCenter && frozenComputed) {
+            return {
+              ...v,
+              word_count: frozenComputed.hint_data.word_count,
+              max_score: frozenComputed.max_score,
+              pangram_count: frozenComputed.hint_data.pangram_count,
+              is_active: true,
+            };
+          }
+          return { ...v, is_active: isActiveCenter };
+        });
 
         const neighbours = deriveNeighbourSlotsFromActive(activeSlots, slot);
         const activeIdx = activeSlots.indexOf(slot);
@@ -348,6 +356,11 @@ export function createAdminPuzzleRoutes(db: Kysely<Database>) {
             center: puzzle.center,
             variations,
             is_active: puzzle.is_active === 1,
+            is_frozen: isFrozen,
+            frozen_at: frozenAt,
+            ...(frozenComputed
+              ? { frozen_words: frozenComputed.words, frozen_max_score: frozenComputed.max_score }
+              : {}),
           },
           200,
         );
@@ -418,7 +431,6 @@ export function createAdminPuzzleRoutes(db: Kysely<Database>) {
         const inserted = await runImmediateTransactionWithRetry(db, async (trx) => {
           const ok = await insertBlockedWord(trx, word);
           if (!ok) return false;
-          await recomputeAffectedPuzzlesForWord(trx, word);
           await insertAdminLog(trx, admin.adminId, 'block_word', `word=${word}`);
           return true;
         });
@@ -427,7 +439,9 @@ export function createAdminPuzzleRoutes(db: Kysely<Database>) {
           return c.json({ error: 'Sana on jo estetty' }, 409);
         }
 
-        return c.json({ status: 'blocked' as const, word }, 200);
+        const affectedPuzzles = await recomputeActivePuzzlesAffectedByWordsAsync(db, [word]);
+
+        return c.json({ status: 'blocked' as const, word, affected_puzzles: affectedPuzzles }, 200);
       },
     )
     .delete('/block/:id', async (c) => {
@@ -440,7 +454,6 @@ export function createAdminPuzzleRoutes(db: Kysely<Database>) {
       const deletedWord = await runImmediateTransactionWithRetry(db, async (trx) => {
         const word = await deleteBlockedWord(trx, id);
         if (!word) return null;
-        await recomputeAffectedPuzzlesForWord(trx, word);
         await insertAdminLog(trx, admin.adminId, 'unblock_word', `id=${id},word=${word}`);
         return word;
       });
@@ -449,7 +462,9 @@ export function createAdminPuzzleRoutes(db: Kysely<Database>) {
         return c.json({ error: 'Estettyä sanaa ei löydy' }, 404);
       }
 
-      return c.json({ status: 'unblocked' as const, id }, 200);
+      const affectedPuzzles = await recomputeActivePuzzlesAffectedByWordsAsync(db, [deletedWord]);
+
+      return c.json({ status: 'unblocked' as const, id, affected_puzzles: affectedPuzzles }, 200);
     })
     .get('/schedule', zValidator('query', AdminScheduleQuerySchema), async (c) => {
       const query = c.req.valid('query') ?? {};

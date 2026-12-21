@@ -3,7 +3,7 @@ import { runSingleWriteWithRetry } from '../../db/connection.js';
 import type { Database } from '../../db/schema.js';
 import { getWordlistsConfig } from '../puzzle/custom-words.queries.js';
 import { computePuzzleSlotForDate, getEpochDate } from '../puzzle/puzzle.queries.js';
-import { computePuzzle, MIN_WORD_LENGTH, normalizeWord } from '../puzzle/wordlist.js';
+import { computePuzzle } from '../puzzle/wordlist.js';
 import { syncCombinationRotationFlag } from './combination-rotation.queries.js';
 
 export interface PuzzleRow {
@@ -15,6 +15,25 @@ export interface PuzzleRow {
   word_count?: number | null;
   pangram_count?: number | null;
   computed_data?: string | null;
+}
+
+export function parseAdminLetters(raw: unknown): string[] | null {
+  if (Array.isArray(raw)) {
+    const list = raw.map((l) => String(l).trim().toLowerCase()).filter((l) => l.length === 1);
+    return list.length === 7 && new Set(list).size === 7 ? list : null;
+  }
+  if (typeof raw === 'string') {
+    const cleaned = raw.toLowerCase().trim();
+    const list =
+      cleaned.includes(',') || cleaned.includes(' ')
+        ? cleaned
+            .split(/[,\s]+/)
+            .map((l) => l.trim())
+            .filter(Boolean)
+        : Array.from(cleaned);
+    return list.length === 7 && new Set(list).size === 7 ? list : null;
+  }
+  return null;
 }
 
 export function normalizeLettersKey(letters: string | string[]): string {
@@ -45,7 +64,17 @@ async function getActivePuzzleScheduleMeta(db: Kysely<Database>) {
 export async function getPuzzleBySlot(db: Kysely<Database>, slot: number) {
   return db
     .selectFrom('puzzles')
-    .select(['slot', 'letters', 'center', 'is_active', 'max_score'])
+    .select([
+      'slot',
+      'letters',
+      'center',
+      'is_active',
+      'max_score',
+      'word_count',
+      'pangram_count',
+      'computed_data',
+      'frozen_at',
+    ])
     .where('slot', '=', slot)
     .executeTakeFirst();
 }
@@ -264,53 +293,6 @@ export async function deleteBlockedWord(db: Kysely<Database>, id: number): Promi
     .returning('word')
     .executeTakeFirst();
   return deleted?.word ?? null;
-}
-
-/**
- * Recompute and persist `puzzles` scalar metadata + `computed_data` ONLY for active
- * puzzles whose `(letters, center)` can form the newly blocked or unblocked word.
- */
-export async function recomputeAffectedPuzzlesForWord(
-  db: Kysely<Database>,
-  rawWord: string,
-): Promise<number> {
-  const normWord = normalizeWord(rawWord);
-  if (normWord.length < MIN_WORD_LENGTH) return 0;
-
-  const activePuzzles = await getActivePuzzleLetters(db);
-  const affected = activePuzzles.filter((p) => {
-    const centerChar = p.center.trim().toLowerCase();
-    if (!normWord.includes(centerChar)) return false;
-    const letterSet = new Set(normalizeLettersKey(p.letters));
-    for (const ch of normWord) {
-      if (!letterSet.has(ch)) return false;
-    }
-    return true;
-  });
-
-  if (affected.length === 0) return 0;
-
-  const { blockedWords, extraWords } = await getWordlistsConfig(db);
-  let updated = 0;
-
-  for (const p of affected) {
-    const computed = computePuzzle(p.letters, p.center, blockedWords, extraWords);
-    const computedJson = JSON.stringify(computed);
-    await db
-      .updateTable('puzzles')
-      .set({
-        max_score: computed.max_score,
-        word_count: computed.hint_data.word_count,
-        pangram_count: computed.hint_data.pangram_count,
-        computed_data: computedJson,
-        updated_at: new Date().toISOString(),
-      })
-      .where('slot', '=', Number(p.slot))
-      .execute();
-    updated += 1;
-  }
-
-  return updated;
 }
 
 function toNonNegativeIntOrNull(value: unknown): number | null {
