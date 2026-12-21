@@ -59,22 +59,21 @@ describe('VersionHistoryModal & SettingsModal navigation', () => {
 
     const decHeading = screen.getByRole('heading', { level: 3, name: 'Joulukuu 2026' });
     const novHeading = screen.getByRole('heading', { level: 3, name: 'Marraskuu 2026' });
-    const octHeading = screen.getByRole('heading', { level: 3, name: 'Lokakuu 2026' });
+    expect(
+      screen.queryByRole('heading', { level: 3, name: 'Lokakuu 2026' }),
+    ).not.toBeInTheDocument();
 
     expect(decHeading.compareDocumentPosition(novHeading) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
       Node.DOCUMENT_POSITION_FOLLOWING,
     );
-    expect(novHeading.compareDocumentPosition(octHeading) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
-      Node.DOCUMENT_POSITION_FOLLOWING,
-    );
 
     const newestEntry = screen.getByTestId('version-entry-2026.12.7');
-    const oldestEntry = screen.getByTestId('version-entry-2026.10.1');
+    const oldestEntry = screen.getByTestId('version-entry-2026.11.1');
     expect(
       newestEntry.compareDocumentPosition(oldestEntry) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     expect(within(newestEntry).getByText('21.12.2026')).toBeInTheDocument();
-    expect(within(oldestEntry).getByText('28.10.2026')).toBeInTheDocument();
+    expect(within(oldestEntry).getByText('8.11.2026')).toBeInTheDocument();
 
     // Back button returns to SettingsModal
     fireEvent.click(screen.getByRole('button', { name: 'Takaisin asetuksiin' }));
