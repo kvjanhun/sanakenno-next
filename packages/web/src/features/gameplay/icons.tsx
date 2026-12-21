@@ -15,6 +15,7 @@ import {
   Delete,
   ExternalLink,
   Eye,
+  History,
   Lightbulb,
   Link,
   Lock,
@@ -255,6 +256,10 @@ export function ShieldIcon(props: IconProps): React.JSX.Element {
 
 export function ScaleIcon(props: IconProps): React.JSX.Element {
   return <Scale size={14} strokeWidth={2.2} aria-hidden="true" {...props} />;
+}
+
+export function HistoryIcon(props: IconProps): React.JSX.Element {
+  return <History size={14} strokeWidth={2.2} aria-hidden="true" {...props} />;
 }
 
 export function UserRoundPenIcon(props: IconProps): React.JSX.Element {

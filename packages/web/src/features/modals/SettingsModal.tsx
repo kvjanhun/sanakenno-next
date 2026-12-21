@@ -1,9 +1,11 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import type { ThemePreference } from '@sanakenno/shared';
+import { APP_VERSION, type ThemePreference } from '@sanakenno/shared';
 import {
   ChevronDownIcon,
+  ChevronRightIcon,
   ExternalLinkIcon,
   GitHubIcon,
+  HistoryIcon,
   LinkIcon,
   MonitorIcon,
   MoonIcon,
@@ -26,6 +28,7 @@ export interface SettingsModalProps {
   show: boolean;
   onClose: () => void;
   onOpenSync?: () => void;
+  onOpenVersionHistory?: () => void;
   sessionCount?: number;
   syncSlot?: ReactNode;
 }
@@ -47,6 +50,7 @@ export function SettingsModal({
   show,
   onClose,
   onOpenSync,
+  onOpenVersionHistory,
   sessionCount = 1,
   syncSlot,
 }: SettingsModalProps): React.JSX.Element {
@@ -365,6 +369,41 @@ export function SettingsModal({
               </div>
             )}
           </div>
+
+          <button
+            type="button"
+            data-testid="open-version-history-button"
+            onClick={onOpenVersionHistory}
+            className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg border cursor-pointer text-left transition-opacity hover:opacity-85 focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
+            style={{
+              backgroundColor: 'var(--color-bg-primary)',
+              borderColor: 'var(--color-border)',
+              color: 'var(--color-text-primary)',
+            }}
+          >
+            <span className="flex items-center gap-2 min-w-0">
+              <HistoryIcon
+                size={14}
+                className="shrink-0"
+                style={{ color: 'var(--color-accent)' }}
+              />
+              <span className="text-xs font-medium truncate">Versiohistoria</span>
+            </span>
+            <span className="flex items-center gap-1 shrink-0">
+              <span
+                className="font-mono text-[11px] tabular-nums"
+                style={{ color: 'var(--color-text-tertiary)' }}
+              >
+                {APP_VERSION}
+              </span>
+              <ChevronRightIcon
+                size={14}
+                strokeWidth={2.5}
+                className="shrink-0"
+                style={{ color: 'var(--color-text-tertiary)' }}
+              />
+            </span>
+          </button>
 
           <div className="grid grid-cols-2 gap-1.5">
             <a

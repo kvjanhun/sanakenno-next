@@ -42,6 +42,7 @@ export interface UiState {
   showArchive: boolean;
   showStats: boolean;
   showSettings: boolean;
+  showVersionHistory: boolean;
   showAuth: boolean;
   viewingPuzzleDate: string | null;
   pangramRipple: boolean;
@@ -87,6 +88,7 @@ export interface UiState {
   setShowArchive: (show: boolean) => void;
   setShowStats: (show: boolean) => void;
   setShowSettings: (show: boolean) => void;
+  setShowVersionHistory: (show: boolean) => void;
   setShowAuth: (show: boolean) => void;
   setViewingPuzzleDate: (date: string | null) => void;
   resetUi: () => void;
@@ -151,6 +153,7 @@ export const useUiStore = create<UiState>()((set, get) => ({
   showArchive: false,
   showStats: false,
   showSettings: false,
+  showVersionHistory: false,
   showAuth: false,
   viewingPuzzleDate: null,
   pangramRipple: false,
@@ -380,6 +383,7 @@ export const useUiStore = create<UiState>()((set, get) => ({
   setShowArchive: (showArchive) => set({ showArchive }),
   setShowStats: (showStats) => set({ showStats }),
   setShowSettings: (showSettings) => set({ showSettings }),
+  setShowVersionHistory: (showVersionHistory) => set({ showVersionHistory }),
   setShowAuth: (showAuth) => set({ showAuth }),
   setViewingPuzzleDate: (viewingPuzzleDate) => set({ viewingPuzzleDate }),
 
@@ -421,6 +425,7 @@ export const useUiStore = create<UiState>()((set, get) => ({
       showArchive: false,
       showStats: false,
       showSettings: false,
+      showVersionHistory: false,
       showAuth: false,
       viewingPuzzleDate: null,
       pangramRipple: false,

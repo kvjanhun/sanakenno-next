@@ -1,4 +1,5 @@
 import { getHelsinkiDateString } from '@sanakenno/shared';
+import { APP_VERSION } from '@sanakenno/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../../packages/server/src/app.js';
 import {
@@ -157,6 +158,7 @@ describe('Daily Puzzle & Archive RPC (Kysely + Hono integration)', () => {
       const healthRollover = (await healthRolloverRes.json()) as {
         status: string;
         engine: string;
+        version: string;
         total_puzzles: number;
         days_remaining: number;
         timezone: string;
@@ -164,6 +166,7 @@ describe('Daily Puzzle & Archive RPC (Kysely + Hono integration)', () => {
       expect(healthRollover).toEqual({
         status: 'ok',
         engine: 'kysely-sqlite',
+        version: APP_VERSION,
         total_puzzles: 3,
         days_remaining: 3,
         timezone: 'Europe/Helsinki',

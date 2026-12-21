@@ -1,0 +1,200 @@
+[
+  {
+    "version": "2026.12.7",
+    "date": "2026-12-21",
+    "title": "Versiohistoria",
+    "changes": [
+      "Lisätty julkinen Versiohistoria-ikkuna Asetukset-valikkoon, josta voi seurata Sanakennon uudistuksia ja päivityksiä."
+    ]
+  },
+  {
+    "version": "2026.12.6",
+    "date": "2026-12-21",
+    "title": "Arkiston, saavutusten ja pisteytyksen korjauksia",
+    "changes": [
+      "Aiempien ja ajastettujen kennojen sanalistat lukitaan, jotta sanakirjamuutokset eivät muuta jo pelattujen kennojen pisteytystä.",
+      "Korjattu Täysi kenno -tilan ja synkronoitujen pisteiden yhdenmukaisuus arkiston ja saavutusten välillä."
+    ]
+  },
+  {
+    "version": "2026.12.5",
+    "date": "2026-12-21",
+    "title": "Apuvinkin ajastus ja piilotus",
+    "changes": [
+      "Apuvinkki sulkeutuu automaattisesti 8 sekunnin kuluttua, näkyy enintään kerran päivässä ja sen voi piilottaa pysyvästi kaikilla laitteilla.",
+      "Tuntemattoman sanan virheilmoitus pidetty lyhyenä (Ei sanakirjassa)."
+    ]
+  },
+  {
+    "version": "2026.12.4",
+    "date": "2026-12-20",
+    "title": "Arkiston pikasiirtymä ja vinkki apuihin",
+    "changes": [
+      "Arkistoon lisätty yhteenveto pelatuista kennoista, vaikeustasokuvaus ja \"Seuraava pelaamaton\" -pikapainike.",
+      "Kolmen hylätyn arvauksen jälkeen uusi pelaaja saa huomaamattoman vinkin Avut-valikosta."
+    ]
+  },
+  {
+    "version": "2026.12.3",
+    "date": "2026-12-20",
+    "title": "Sanataituri-taso ja uudet saavutusrajat",
+    "changes": [
+      "Lisätty uusi Sanataituri-taso (55 %) taitotasojen väliin ja tasapainotettu saavutusten tavoiterajoja.",
+      "Parannettu istunnon pysyvyyttä pitkäaikaisessa käytössä sekä karsittu harvinaisia epäsanoja sanakirjasta."
+    ]
+  },
+  {
+    "version": "2026.12.2",
+    "date": "2026-12-19",
+    "title": "Hieno syöttökursori ja ohuet reunaviivat",
+    "changes": [
+      "Sanasyötteen paksu pystyviiva korvattu ohuella, pehmeästi vilkkuvalla teemavärisellä kursorilla.",
+      "Käyttöliittymän reunaviivoja, jakajia ja edistymispalkin tasomerkkejä ohennettu tarkemmille näytöille."
+    ]
+  },
+  {
+    "version": "2026.12.1",
+    "date": "2026-12-01",
+    "title": "Ulkoasun ja kontrastin yhtenäistäminen",
+    "changes": [
+      "Painikkeiden, merkkien ja korttien pyöristykset sekä tekstikontrastit yhtenäistetty kaikissa teemoissa.",
+      "Näppäimistöfokuksen korostus selkeytetty kautta sovelluksen."
+    ]
+  },
+  {
+    "version": "2026.11.12",
+    "date": "2026-11-30",
+    "title": "Asetusten, sääntöjen ja jakotekstin viimeistely",
+    "changes": [
+      "Asetusten väriteemavalitsin ja Automaattinen-teematila selkeytetty sekä tietosuoja-, lisenssi- ja linkkikortti yhdistetty.",
+      "Säännöt-ikkunaan lisätty laskuri seuraavaan kennoon, arkistoon sanamäärä (n/N sanaa) ja jakotekstiin Sanakenno #N -otsikko."
+    ]
+  },
+  {
+    "version": "2026.11.11",
+    "date": "2026-11-21",
+    "title": "Apujen, paljastusten ja teeman synkronointi",
+    "changes": [
+      "Avatut avut, paljastetut arkistokennot ja laitteen tumma/vaalea teema synkronoituvat ja reagoivat luotettavasti eri laitteilla.",
+      "Pitkät sanat skaalautuvat syöttökenttään, yhdysmerkkisanat näytetään oikeassa perusmuodossaan ja kennoa voi käyttää myös näppäimistöllä.",
+      "Aktiivinen peliaika lasketaan tarkasti välilehtien ja laitteiden välillä, ja iOS Safarin ikkunakorkeus korjattu."
+    ]
+  },
+  {
+    "version": "2026.11.10",
+    "date": "2026-11-17",
+    "title": "Offline-pelituki ja zoomaus",
+    "changes": [
+      "Jo ladattua päivän kennoa voi pelata ilman internetyhteyttä, ja synkronoinnin yhteystila näkyy Asetuksissa.",
+      "Sivun nipistyszoomaus sallittu saavutettavuuden parantamiseksi ilman tahatonta kenttäzoomia."
+    ]
+  },
+  {
+    "version": "2026.11.9",
+    "date": "2026-11-15",
+    "title": "Yhtenäiset pelin ilmoitukset",
+    "changes": [
+      "Saavutus-, kirjain- ja avuitta-ilmoitukset kootaan yhtenäiseen palkkiin edistymispalkin alle, pitäen sanapalautteen selkeänä.",
+      "Täyden kennon saavuttamisen jälkeen jakopainike pysyy käytettävissä muiden syöttöpainikkeiden lukittuessa."
+    ]
+  },
+  {
+    "version": "2026.11.8",
+    "date": "2026-11-11",
+    "title": "6-numeroinen parituskoodi ja tietosuojaosio",
+    "changes": [
+      "Laitteiden yhdistäminen onnistuu nyt nopealla 6-numeroisella koodilla tai kertakäyttöisellä linkillä.",
+      "Asetuksiin lisätty Tietosuoja-osio, ja sanapäätevihjeiden suomenkielisiä päätteitä parannettu."
+    ]
+  },
+  {
+    "version": "2026.11.7",
+    "date": "2026-11-09",
+    "title": "Tarkempi synkronoitujen laitteiden seuranta",
+    "changes": [
+      "Laitesynkronointi poistaa päällekkäiset istunnot ja näyttää yhdistettyjen laitteiden tarkan määrän.",
+      "Selkeytetty saavutusten kuvauksia ja yksiköitä."
+    ]
+  },
+  {
+    "version": "2026.11.6",
+    "date": "2026-11-08",
+    "title": "Selkeämmät valintaikkunat",
+    "changes": [
+      "Kaikki ikkunat (Arkisto, Tilastot, Säännöt, Asetukset ja Synkronointi) yhtenäistetty kiinteällä otsikkopalkilla."
+    ]
+  },
+  {
+    "version": "2026.11.5",
+    "date": "2026-11-07",
+    "title": "Kalenteriarkisto",
+    "changes": [
+      "Arkisto uudistettu kuukausikalenteriksi, josta näkee kunkin päivän edistymisen ja voi siirtyä suoraan valittuun kennoon.",
+      "Päivän yhteenvetokortti näyttää kennon tilanteen sekä mahdollisuuden tarkastella ratkaisuja."
+    ]
+  },
+  {
+    "version": "2026.11.4",
+    "date": "2026-11-05",
+    "title": "Saavutukset, laitehallinta ja avoimet lisenssit",
+    "changes": [
+      "Uudet pelaajasaavutukset viidellä taitotasolla Tilastot-ikkunassa sekä tarkempi päiväputken laskenta (vain päivän kennon löydetyt sanat).",
+      "Yhtenäinen laitesynkronoinnin tilanäyttö ja laitteen irrotus Asetuksissa, sekä kattava avoimen lähdekoodin ja aineistojen lisenssilista.",
+      "Apupaneelin oletustila määräytyy kennokohtaisesti sen mukaan, onko apuja avattu."
+    ]
+  },
+  {
+    "version": "2026.11.3",
+    "date": "2026-11-03",
+    "title": "Uudistettu edistymispalkki",
+    "changes": [
+      "Täysleveä 0–100 % edistymispalkki tasomerkeillä ja selkeämmällä avuitta-merkinnällä.",
+      "Apupaneeli on oletuksena suljettuna, ja mobiilisovelluksen turha vierityspomppu estetty."
+    ]
+  },
+  {
+    "version": "2026.11.2",
+    "date": "2026-11-02",
+    "title": "Tarkemmat vihjeet ja selkeämpi taulukko",
+    "changes": [
+      "Vihjeet-välilehdellä pangrammit, yleisimmät sananalut ja päätteet voi nyt avata erikseen.",
+      "Sanataulukon sarakkeet tasattu tasalevyisiksi ja vihjeet järjestetty jäljellä olevien sanojen mukaan."
+    ]
+  },
+  {
+    "version": "2026.11.1",
+    "date": "2026-11-01",
+    "title": "Uusi tunnus ja mobiiliasettelu",
+    "changes": [
+      "Uusi kolmikennoinen Sanakenno-logo ja sovelluskuvake.",
+      "Mobiilinäkymän mitoitus viimeistelty eri näyttöleveyksille, ja kennon kirjaimet pysyvät pystyssä sekoitettaessa."
+    ]
+  },
+  {
+    "version": "2026.10.3",
+    "date": "2026-10-31",
+    "title": "Sanakirjan siivous ja yhdysmerkkisanat",
+    "changes": [
+      "Kotuksen sanalista siivottu epäsanoista sekä pelkistä etu- ja jälkiliitteistä.",
+      "Yhdysmerkilliset sanat (kuten aamu-uninen) hyväksytään sekä yhdysmerkillä että ilman, ja ne linkittyvät suoraan Kielitoimiston sanakirjaan."
+    ]
+  },
+  {
+    "version": "2026.10.2",
+    "date": "2026-10-29",
+    "title": "Vaiheittaiset avut ja nopeampi arkisto",
+    "changes": [
+      "Uudistettu, vaiheittain avattava apupaneeli (alkukirjaimet, sanataulukko ja lisävihjeet) sekä tasonedistymispalkki.",
+      "Nopeampi arkiston lataus sekä tarkemmat välimatkat ja asettelu mobiililaitteille."
+    ]
+  },
+  {
+    "version": "2026.10.1",
+    "date": "2026-10-28",
+    "title": "Uudistettu Sanakenno",
+    "changes": [
+      "Uudelleenrakennettu nopeampi ja vakaampi Sanakenno uudella käyttöliittymällä ja sovellusasennuksella (PWA).",
+      "Päivittäiset kennot, arkisto, tilastot, säännöt, teemavalitsin ja laitteiden välinen synkronointi."
+    ]
+  }
+]

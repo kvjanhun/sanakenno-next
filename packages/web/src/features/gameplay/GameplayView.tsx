@@ -4,6 +4,7 @@ import { PuzzleWordsModal } from '../modals/PuzzleWordsModal.js';
 import { RulesModal } from '../modals/RulesModal.js';
 import { SettingsModal } from '../modals/SettingsModal.js';
 import { StatsModal } from '../modals/StatsModal.js';
+import { VersionHistoryModal } from '../modals/VersionHistoryModal.js';
 import { ConnectBanner } from '../player-sync/ConnectBanner.js';
 import { SyncModal } from '../player-sync/SyncModal.js';
 import { useAuthStore } from '../player-sync/useAuthStore.js';
@@ -59,6 +60,7 @@ export function GameplayView(): React.JSX.Element {
   const showArchive = useUiStore((s) => s.showArchive);
   const showStats = useUiStore((s) => s.showStats);
   const showSettings = useUiStore((s) => s.showSettings);
+  const showVersionHistory = useUiStore((s) => s.showVersionHistory);
   const showAuth = useUiStore((s) => s.showAuth);
   const celebration = useUiStore((s) => s.celebration);
   const wordShake = useUiStore((s) => s.wordShake);
@@ -129,6 +131,7 @@ export function GameplayView(): React.JSX.Element {
       !showArchive &&
       !showStats &&
       !showSettings &&
+      !showVersionHistory &&
       !showAuth &&
       connectToken === null &&
       celebration === null &&
@@ -274,7 +277,21 @@ export function GameplayView(): React.JSX.Element {
             useUiStore.getState().setShowSettings(false);
             useUiStore.getState().setShowAuth(true);
           }}
+          onOpenVersionHistory={() => {
+            useUiStore.getState().setShowSettings(false);
+            useUiStore.getState().setShowVersionHistory(true);
+          }}
           sessionCount={sessionCount}
+        />
+      )}
+      {showVersionHistory && (
+        <VersionHistoryModal
+          show={showVersionHistory}
+          onClose={() => useUiStore.getState().setShowVersionHistory(false)}
+          onBack={() => {
+            useUiStore.getState().setShowVersionHistory(false);
+            useUiStore.getState().setShowSettings(true);
+          }}
         />
       )}
       {showAuth && (

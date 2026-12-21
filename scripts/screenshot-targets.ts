@@ -44,6 +44,7 @@ export const SCREENSHOT_TARGETS: readonly ScreenshotTarget[] = [
   desk('desktop-stats-achievements', 'view-stats-achievements'),
   desk('desktop-stats-summary', 'view-stats-summary'),
   desk('desktop-settings', 'view-settings'),
+  desk('desktop-version-history', 'view-version-history'),
   desk('desktop-sync', 'view-sync'),
   desk('desktop-rules', 'view-rules'),
   desk('desktop-announcement-achievement', 'view-announcement-achievement'),
@@ -64,6 +65,8 @@ export const SCREENSHOT_TARGETS: readonly ScreenshotTarget[] = [
   mob('mobile-stats-summary', 'view-stats-summary'),
   mob('mobile-settings', 'view-settings'),
   mob('mobile-settings-light', 'view-settings-light'),
+  mob('mobile-version-history', 'view-version-history'),
+  mob('mobile-version-history-light', 'view-version-history-light'),
   mob('mobile-sync', 'view-sync'),
   mob('mobile-sync-light', 'view-sync-light'),
   mob('mobile-rules', 'view-rules'),
@@ -251,6 +254,19 @@ export function buildTargetActionSteps(action?: string): TargetEvalStep[] {
   } else if (action.startsWith('view-settings')) {
     steps.push({
       expression: openDialogScript('Asetukset'),
+      awaitPromise: true,
+      delayAfterMs: 400,
+    });
+  } else if (action.startsWith('view-version-history')) {
+    const openVersionHistory = `
+      document.querySelector('[data-testid="open-version-history-button"]')?.click();
+      for (let i = 0; i < 20; i++) {
+        if (document.getElementById('version-history-modal-title')) break;
+        await new Promise((r) => setTimeout(r, 100));
+      }
+    `;
+    steps.push({
+      expression: openDialogScript('Asetukset', openVersionHistory),
       awaitPromise: true,
       delayAfterMs: 400,
     });

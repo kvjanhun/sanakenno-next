@@ -1,3 +1,4 @@
+import { APP_VERSION, HealthResponseSchema } from '@sanakenno/shared';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createTestHarness } from '../../packages/server/src/testing.js';
 
@@ -16,10 +17,11 @@ describe('GET /api/health (Kysely + Hono RPC integration)', () => {
     const res = await harness.client.api.health.$get();
     expect(res.status).toBe(200);
 
-    const body = await res.json();
+    const body = HealthResponseSchema.parse(await res.json());
     expect(body).toEqual({
       status: 'ok',
       engine: 'kysely-sqlite',
+      version: APP_VERSION,
       total_puzzles: 0,
       days_remaining: 0,
       timezone: 'Europe/Helsinki',
@@ -41,6 +43,7 @@ describe('GET /api/health (Kysely + Hono RPC integration)', () => {
     const res = await harness.client.api.health.$get();
     const body = await res.json();
 
+    expect(body.version).toBe(APP_VERSION);
     expect(body.total_puzzles).toBe(2);
     expect(body.days_remaining).toBeGreaterThanOrEqual(1);
     expect(body.days_remaining).toBeLessThanOrEqual(2);

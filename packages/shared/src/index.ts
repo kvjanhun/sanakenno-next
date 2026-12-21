@@ -58,6 +58,18 @@ export {
 } from './schemas/admin-word-review.js';
 export { HealthResponseSchema, type HealthResponse } from './schemas/health.js';
 export {
+  APP_VERSION,
+  CALVER_REGEX,
+  VERSION_HISTORY,
+  VersionHistoryEntrySchema,
+  VersionHistorySchema,
+  validateVersionHistory,
+  formatFinnishDate,
+  groupVersionHistoryByMonth,
+  type VersionHistoryEntry,
+  type VersionHistoryMonthGroup,
+} from './version-history.js';
+export {
   PuzzleResponseSchema,
   PuzzleWordsResponseSchema,
   ArchiveResponseSchema,

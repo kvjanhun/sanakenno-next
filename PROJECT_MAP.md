@@ -14,20 +14,20 @@ sanakenno.fi/
     create-admin.ts          # Admin credential provisioning CLI
     dedup-cloned-players.ts  # Dry-run-by-default exact-ms cloned player deduplication CLI (SQLite & Turso)
     filter-kotus-wordlist.ts # Kotus dictionary filtering & hyphenated lemma extractor
-    screenshot-targets.ts    # Desktop/mobile screenshot scenario targets & CDP action builders
+    screenshot-targets.ts    # Desktop/mobile screenshot scenario targets (incl. settings & version-history) & CDP action builders
     screenshot.ts            # Single-CDP headless Chrome screenshot runner with auto server boot
   .github/workflows/ci-web.yml# GitHub Actions CI & Cloud Run deploy workflow
   specs/                     # Sequenced specs driving autonomous implementation
     archive/                 # Shipped historical specs (superseded point-in-time slices)
   packages/
-    shared/                  # @sanakenno/shared — Pure Finnish game logic (scoring, hint-data, inflection-hint, stats, achievements, sync-merge, kotus lemma links, share-text, honeycomb-theme, auth-types) & Zod schemas
+    shared/                  # @sanakenno/shared — Pure Finnish game logic (scoring, hint-data, inflection-hint, stats, achievements, sync-merge, kotus lemma links, share-text, honeycomb-theme, auth-types), unpadded CalVer `version-history.json` & helpers (`APP_VERSION`, `VERSION_HISTORY`), & Zod schemas
     server/                  # @sanakenno/server — Hono RPC API + Kysely SQLite layer + Cloud Run edge middleware
       src/
         edge-middleware.ts   # Canonical 302 host redirect (next/www -> sanakenno.fi), hono/secure-headers security headers, zero-DB MAINTENANCE_MODE app & PWA static serving
         lib/                 # Shared server utilities (@hono/zod-validator error hook helper)
         db/                  # 17-table Kysely Database<Schema> (incl. `word_decisions` & `puzzles.frozen_at`), dual SQLite (BEGIN IMMEDIATE) & repo-owned Turso/libSQL dialect (libsql-dialect.ts), pre-commit interactive & single-write transient retry policy with Cloud Logging `db_retry` JSON warnings (retry.ts), unified async 0001-0014 migration runner with post-commit backfill, freeze stamping, & lock-free unfrozen-puzzle recompute hooks (async-migrations.ts, migration-helpers.ts), deterministic seed
         features/
-          health/            # System health & rotation headroom (GET /api/health)
+          health/            # System health, rotation headroom & public `APP_VERSION` (GET /api/health)
           puzzle/            # Finnish 29-bit bitmask wordlist engine with multi-instance-safe `extraWords` (wordlist.ts, wordlist-helpers.ts, custom-words.queries.ts), DB-persisted precomputed puzzle payloads (`puzzles.computed_data`) + `frozen_at` schedule freeze & unfrozen-only recomputes (`puzzle-freeze.queries.ts`) + scalar metadata (`max_score`, `word_count`, `pangram_count`) covered by `idx_puzzles_active_meta`, pure rotation/freeze helpers (`puzzle-rotation.ts`), daily/slot puzzle RPC & single-query archive (GET /api/archive)
           player-auth/       # Passwordless player Bearer auth, 90d sliding session renewal (<45d threshold on GET /api/player/me), atomic single-use 15-min transfer tickets & 6-digit PIN pairing (POST /api/player/auth/transfer/ticket, /create, /use), Resend EU support, sliding-window rate limiters, active device count (GET /api/player/me)
           player-sync/       # Canonical single-table (`player_puzzle_states`) cross-device progress with client-driven monotonic `elapsed_ms`, derived stats, revealed-puzzle freeze, bulk transfer upsert (player-sync-bulk.queries.ts) & preference sync with monotonic `hintNudgeDismissed` merge (GET /api/player/sync, POST /api/player/sync/progress, POST /api/player/sync/preferences)
@@ -44,7 +44,7 @@ sanakenno.fi/
         pwa.config.ts        # PWA manifest, service worker registration, Workbox runtime caching & vite:preloadError recovery
         features/
           gameplay/          # Core gameplay UI (Honeycomb, WordInput, RankProgress, FoundWords, HintPanels, AnnouncementBanner), 3-fail hint nudge (8s auto-dismiss, Europe/Helsinki daily localStorage cap, player-synced permanent opt-out), announcements, gameplay-effects.ts, offline puzzle cache (storage.ts / usePuzzleQuery.ts), useMidnightRollover, and hybrid state
-          modals/            # Statically bundled player modals (native <dialog> ModalShell, ArchiveModal with progress summary & "Seuraava pelaamaton" quick-jump, ArchiveCalendar, ArchiveDayPanel with word-count difficulty label, PuzzleWordsModal, StatsModal, RulesModal, SettingsModal, NextPuzzleCountdown) and native <details> PrivacySection (GDPR Art. 13 & localStorage disclosure)
+          modals/            # Statically bundled player modals (native <dialog> ModalShell, ArchiveModal with progress summary & "Seuraava pelaamaton" quick-jump, ArchiveCalendar, ArchiveDayPanel with word-count difficulty label, PuzzleWordsModal, StatsModal, RulesModal, SettingsModal, VersionHistoryModal, NextPuzzleCountdown) and native <details> PrivacySection (GDPR Art. 13 & localStorage disclosure)
           player-sync/       # Lazy deduplicated player auth init (player-init.ts), legacy raw-token recovery + player_key re-auth, debounced sync queue and keepalive, monotonic sync reconciliation, 6-digit PIN SyncModal, ConnectBanner
           theme/             # 6-palette CSS custom property theme system (usePaletteStore, reactive OS matchMedia useThemePreferenceStore, preference-sync, ThemeSelector, ThemeToggle)
         styles/              # CSS custom property design tokens (light/dark `color-scheme`, --color-*, --border-width*, --word-cursor-width, --font-*, @theme --default-border-width, @custom-variant dark, @source admin)

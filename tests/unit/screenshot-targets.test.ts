@@ -69,6 +69,15 @@ describe('Screenshot Targets & Runner Decomposition (Spec 28)', () => {
       'mobile-rules-light',
     ]);
 
+    const versionHistoryOnly = selectScreenshotTargets(['version-history']);
+    expect(versionHistoryOnly.map((t) => t.name)).toEqual([
+      'desktop',
+      'desktop-version-history',
+      'mobile',
+      'mobile-version-history',
+      'mobile-version-history-light',
+    ]);
+
     expect(selectScreenshotTargets(['all'])).toHaveLength(SCREENSHOT_TARGETS.length);
   });
 
@@ -77,6 +86,7 @@ describe('Screenshot Targets & Runner Decomposition (Spec 28)', () => {
     expect(buildTargetActionSteps('view-clues-open-typed')).toHaveLength(2);
     expect(buildTargetActionSteps('view-archive-light')).toHaveLength(2);
     expect(buildTargetActionSteps('view-settings')).toHaveLength(1);
+    expect(buildTargetActionSteps('view-version-history-light')).toHaveLength(2);
     expect(buildTargetActionSteps('view-sync-light')).toHaveLength(2);
     expect(buildTargetActionSteps('view-rules')).toHaveLength(1);
   });

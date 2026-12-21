@@ -1,4 +1,4 @@
-import { getHelsinkiDateString, HealthResponseSchema } from '@sanakenno/shared';
+import { APP_VERSION, getHelsinkiDateString, HealthResponseSchema } from '@sanakenno/shared';
 import { Hono } from 'hono';
 import type { Kysely } from 'kysely';
 import type { DbEngine } from '../../db/connection.js';
@@ -23,6 +23,7 @@ export function createHealthRoutes(db: Kysely<Database>, engine: DbEngine = 'kys
     const payload = HealthResponseSchema.parse({
       status: 'ok',
       engine,
+      version: APP_VERSION,
       total_puzzles: activeSlots.length,
       days_remaining: daysRemaining,
       timezone: 'Europe/Helsinki',

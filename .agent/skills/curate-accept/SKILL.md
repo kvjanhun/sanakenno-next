@@ -11,5 +11,6 @@ Used either automatically at Step 5 of `execute-spec` (after `pnpm run check:age
 
 1. Flip `Status: shipped` in `specs/NN-<slug>.md`, move the spec file to `specs/archive/NN-<slug>.md`, and update `specs/00-backlog.md` (status `shipped` and `archive/` link).
 2. Update `PROJECT_MAP.md` if new feature slices, endpoints, scripts, or data flows were added (remember single-ownership and "Documentation is not a journal" from `AGENTS.md`).
-3. Run `pnpm --dir /Users/erezac/Projects/sanakenno.fi run check:agent` one final time to verify docs, formatting, architecture fitness, tests, and spec sync.
-4. Commit the finalized slice cleanly on `main` with an atomic Conventional Commit (`feat: ...`, `fix: ...`, `refactor: ...`, or `chore: ...`). Never push to remote unless explicitly requested.
+3. If the finalized spec includes player-facing changes, prepend a new Finnish entry to `packages/shared/src/version-history.json` using the current `Europe/Helsinki` `YYYY-MM-DD` date and next contiguous `YYYY.M.N` version for that month (skip pure admin, infrastructure, refactor, test, or chore slices).
+4. Run `pnpm --dir /Users/erezac/Projects/sanakenno.fi run check:agent` one final time to verify docs, formatting, architecture fitness, tests, and spec sync.
+5. Commit the finalized slice cleanly on `main` with an atomic Conventional Commit (`feat: ...`, `fix: ...`, `refactor: ...`, or `chore: ...`). Never push to remote unless explicitly requested.

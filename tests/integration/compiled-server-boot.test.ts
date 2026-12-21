@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { APP_VERSION } from '@sanakenno/shared';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 
 const ROOT = path.resolve(import.meta.dirname, '../..');
@@ -115,11 +116,13 @@ describe('Compiled Server Runtime (node packages/server/dist/*)', () => {
 
     const result = JSON.parse(stdout) as {
       status: number;
-      body: { status: string; engine: string; total_puzzles: number };
+      body: { status: string; engine: string; version: string; total_puzzles: number };
     };
+    expect(fs.existsSync(path.join(SHARED_DIR, 'dist/version-history.json'))).toBe(true);
     expect(result.status).toBe(200);
     expect(result.body.status).toBe('ok');
     expect(result.body.engine).toBe('kysely-sqlite');
+    expect(result.body.version).toBe(APP_VERSION);
     expect(result.body.total_puzzles).toBeGreaterThan(0);
   });
 });
