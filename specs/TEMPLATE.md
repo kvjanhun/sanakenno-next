@@ -19,6 +19,7 @@ One or two sentences stating what capability this vertical slice adds or improve
 - **Kysely Queries (`@sanakenno/server`):**
 - **Hono RPC Routes (`@sanakenno/server`):**
 - **Frontend Slice (`@sanakenno/web`):**
+- **Version History (`packages/shared/src/version-history.json`):** `Skip (internal / admin / infra / refactor / test / chore)` OR `Player-facing (Finnish bullets):` followed by 1–3 short Finnish noun-phrase bullets (2–8 words, no trailing period; never hardcode `YYYY.M.N` or date) OR `Amend current unpushed entry:` when coalescing a same-day follow-up.
 
 ## 4. Acceptance Criteria & Verification
 

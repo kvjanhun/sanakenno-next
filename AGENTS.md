@@ -21,6 +21,7 @@ This repository is operated **agent-first**. You (the agent) work autonomously i
    - Once all `approved` specs are `shipped`, present a single **Curation Brief** in **under 25 lines**:
      - **Changes & Why (3–5 bullets):** Only non-obvious architectural or domain choices.
      - **Blast Radius:** Shipped specs, feature slices, DB tables, and RPC endpoints.
+     - **Version:** Resulting `APP_VERSION` — either `<old> → <new> ("<bullet 1>", ...)` with the exact shipped Finnish bullets, or `<current> (unchanged — internal/admin slice)`.
      - **Proof:** Total test counts + key E2E/integration proofs.
      - **Curator Prompt:** Any final UX/product judgment call.
 ### 6. Mandatory Agent Visual Verification for UI Changes:

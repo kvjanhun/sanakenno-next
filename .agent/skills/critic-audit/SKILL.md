@@ -15,6 +15,7 @@ You are an independent, sceptical reviewer auditing an implemented spec slice.
 3. **Test Honesty & Signal:** Inspect the new or updated tests. Verify they exercise real behaviour and failure paths (real Hono app + Zod, real in-memory Kysely SQLite, real store/RTL flows) rather than tautological mocks, compiler-checked types, or brittle CSS/HTML string assertions. Flag missing tests for non-trivial new or changed behaviour.
 4. **Visual Verification:** Whenever the slice touches UI components (`.tsx`), CSS stylesheets, Tailwind tokens, or screenshot targets, call `read_file` on `.screenshots/mobile.png`, `.screenshots/desktop.png`, and any area/modal screenshots (`.screenshots/*-settings.png`, `.screenshots/*-sync.png`, etc.) generated for the affected view to verify layout, spacing, and contrast.
 5. **Domain Traps:** Verify puzzle `slot` vs `display_number` separation, `Europe/Helsinki` timezone handling, and parameterised Kysely queries in `*.queries.ts`.
+6. **Version History & Package Versions:** Verify `packages/shared/src/version-history.json` matches the spec's `Version History` directive (`Skip` leaves it untouched; `Player-facing` prepends a valid `Europe/Helsinki` date, contiguous `YYYY.M.N`, and concise Finnish bullets matching `PROJECT_MAP.md` Invariant #7 without trailing periods) and confirm workspace `package.json` versions remain `0.1.0`.
 
 ## Output Format
 

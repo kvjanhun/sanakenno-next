@@ -92,3 +92,9 @@ Daily puzzle rotation strictly follows `Europe/Helsinki` midnight.
 - **Milestones (`NoHintMilestone`):** Per-puzzle unassisted point markers (25%, 50%, 70%) on the progress bar.
 - **Achievements (`ACHIEVEMENT_DEFINITIONS`):** Long-term player badges across 6 categories with 5 tiers each (Pronssi, Hopea, Kulta, Timantti, Mestari). `AnnouncementBanner` only announces unlocked achievement tiers (`achievement_unlocked`), letter-cleared callouts (`letter_cleared`), and 25%/50% unassisted milestones (`no_hint_milestone`)—never intermediate achievement progress nudges.
 - **Streak ("Putki"):** Strictly measures consecutive calendar days in `Europe/Helsinki` on which the player solved at least one word (`words_found > 0`) in the active daily puzzle. Zero-word hint unlocks and archive plays never advance or create streaks.
+
+### 7. Public CalVer Versioning (`YYYY.M.N`)
+
+- **Single Source of Truth:** `packages/shared/src/version-history.json` drives `APP_VERSION`, `GET /api/health`, `SettingsModal`, and `VersionHistoryModal`. Workspace `package.json` files stay at `0.1.0`.
+- **Scope & Contiguity:** Unpadded CalVer `YYYY.M.N` aligned to `Europe/Helsinki` calendar months, contiguous `1..K` per month, bumped for player-facing releases only (skip pure admin, infrastructure, refactor, test, or chore slices). Default is one new entry per player-facing spec unless a spec explicitly directs amending the newest unpushed entry.
+- **Finnish Copy Style:** 1–3 concise Finnish noun or participle phrases (2–8 words, no trailing periods, no internal or technical jargon — e.g., `"Arkiston parannuksia"`, `"Muutettu kursorin tyyliä"`).

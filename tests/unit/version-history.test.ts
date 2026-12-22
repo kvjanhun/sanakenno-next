@@ -11,9 +11,8 @@ import {
 describe('Version History & Unpadded CalVer Helpers', () => {
   it('validates the bundled VERSION_HISTORY and derives APP_VERSION from the newest entry', () => {
     const validated = validateVersionHistory(VERSION_HISTORY);
-    expect(validated).toHaveLength(14);
+    expect(validated.length).toBeGreaterThanOrEqual(14);
     expect(APP_VERSION).toBe(VERSION_HISTORY[0]!.version);
-    expect(APP_VERSION).toBe('2026.12.7');
     expect(CALVER_REGEX.test(APP_VERSION)).toBe(true);
     expect(VERSION_HISTORY[VERSION_HISTORY.length - 1]!.version).toBe('2026.11.1');
   });
@@ -27,11 +26,23 @@ describe('Version History & Unpadded CalVer Helpers', () => {
   });
 
   it('groups newest-first entries under capitalized Finnish month + year labels', () => {
-    const groups = groupVersionHistoryByMonth(VERSION_HISTORY);
-    expect(groups.map((g) => g.label)).toEqual(['Joulukuu 2026', 'Marraskuu 2026']);
-    expect(groups.map((g) => g.entries.length)).toEqual([7, 7]);
-    expect(groups[0]!.entries[0]!.version).toBe('2026.12.7');
-    expect(groups[1]!.entries[6]!.version).toBe('2026.11.1');
+    const fixture = validateVersionHistory([
+      { version: '2027.1.2', date: '2027-01-12', changes: ['Uusi ominaisuus'] },
+      { version: '2027.1.1', date: '2027-01-03', changes: ['Pieni korjaus'] },
+      { version: '2026.12.1', date: '2026-12-21', changes: ['Arkiston parannuksia'] },
+    ]);
+
+    const fixtureGroups = groupVersionHistoryByMonth(fixture);
+    expect(fixtureGroups.map((g) => g.label)).toEqual(['Tammikuu 2027', 'Joulukuu 2026']);
+    expect(fixtureGroups.map((g) => g.entries.length)).toEqual([2, 1]);
+    expect(fixtureGroups[0]!.entries[0]!.version).toBe('2027.1.2');
+    expect(fixtureGroups[1]!.entries[0]!.version).toBe('2026.12.1');
+
+    const bundledGroups = groupVersionHistoryByMonth(VERSION_HISTORY);
+    expect(bundledGroups.length).toBeGreaterThanOrEqual(2);
+    expect(bundledGroups[0]!.entries[0]!.version).toBe(APP_VERSION);
+    const lastGroup = bundledGroups[bundledGroups.length - 1]!;
+    expect(lastGroup.entries[lastGroup.entries.length - 1]!.version).toBe('2026.11.1');
   });
 
   it('rejects malformed CalVer strings, date mismatches, duplicates, gaps, and out-of-order entries', () => {

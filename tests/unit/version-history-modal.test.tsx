@@ -1,4 +1,9 @@
-import { APP_VERSION } from '@sanakenno/shared';
+import {
+  APP_VERSION,
+  formatFinnishDate,
+  groupVersionHistoryByMonth,
+  VERSION_HISTORY,
+} from '@sanakenno/shared';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { useUiStore } from '../../packages/web/src/features/gameplay/useUiStore.js';
@@ -57,23 +62,26 @@ describe('VersionHistoryModal & SettingsModal navigation', () => {
     expect(screen.queryByRole('heading', { level: 2, name: 'Asetukset' })).not.toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 2, name: 'Versiohistoria' })).toBeInTheDocument();
 
-    const decHeading = screen.getByRole('heading', { level: 3, name: 'Joulukuu 2026' });
-    const novHeading = screen.getByRole('heading', { level: 3, name: 'Marraskuu 2026' });
+    const groups = groupVersionHistoryByMonth(VERSION_HISTORY);
+    const newestGroupHeading = screen.getByRole('heading', { level: 3, name: groups[0]!.label });
+    const oldestGroupHeading = screen.getByRole('heading', {
+      level: 3,
+      name: groups[groups.length - 1]!.label,
+    });
     expect(
-      screen.queryByRole('heading', { level: 3, name: 'Lokakuu 2026' }),
-    ).not.toBeInTheDocument();
+      newestGroupHeading.compareDocumentPosition(oldestGroupHeading) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
 
-    expect(decHeading.compareDocumentPosition(novHeading) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
-      Node.DOCUMENT_POSITION_FOLLOWING,
-    );
-
-    const newestEntry = screen.getByTestId('version-entry-2026.12.7');
-    const oldestEntry = screen.getByTestId('version-entry-2026.11.1');
+    const newestData = VERSION_HISTORY[0]!;
+    const oldestData = VERSION_HISTORY[VERSION_HISTORY.length - 1]!;
+    const newestEntry = screen.getByTestId(`version-entry-${newestData.version}`);
+    const oldestEntry = screen.getByTestId(`version-entry-${oldestData.version}`);
     expect(
       newestEntry.compareDocumentPosition(oldestEntry) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
-    expect(within(newestEntry).getByText('21.12.2026')).toBeInTheDocument();
-    expect(within(oldestEntry).getByText('8.11.2026')).toBeInTheDocument();
+    expect(within(newestEntry).getByText(formatFinnishDate(newestData.date))).toBeInTheDocument();
+    expect(within(oldestEntry).getByText(formatFinnishDate(oldestData.date))).toBeInTheDocument();
 
     // Back button returns to SettingsModal
     fireEvent.click(screen.getByRole('button', { name: 'Takaisin asetuksiin' }));
