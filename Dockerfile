@@ -17,11 +17,11 @@ RUN pnpm install --frozen-lockfile
 
 COPY . .
 
-# Compile @sanakenno/shared, @sanakenno/server, and @sanakenno/web, then prune devDependencies
+# Compile @sanakenno/shared, @sanakenno/server, and @sanakenno/web, then reinstall prod-only workspace deps from local CAS store
 RUN pnpm --filter @sanakenno/shared build && \
     pnpm --filter @sanakenno/server build && \
     pnpm --filter @sanakenno/web build && \
-    CI=true pnpm prune --prod
+    CI=true pnpm install --prod --frozen-lockfile
 
 # --- Runtime stage (lean Node 22, zero Corepack / pnpm / tsx / build toolchain) ---
 FROM node:22-alpine AS runtime

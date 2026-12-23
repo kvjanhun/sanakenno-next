@@ -353,4 +353,27 @@ describe('Architectural Fitness Guardrails', () => {
       ).not.toContain('/sanakenno-next');
     }
   });
+
+  it('enforces workspace-safe production dependency install in Dockerfile and ignores temporary GHA credentials', () => {
+    const dockerfile = fs.readFileSync(path.join(ROOT, 'Dockerfile'), 'utf8');
+    expect(dockerfile).not.toMatch(/\bpnpm\s+prune\b/);
+    expect(dockerfile).toContain('pnpm install --prod --frozen-lockfile');
+    expect(dockerfile).toContain('COPY --from=build /app/node_modules ./node_modules');
+    expect(dockerfile).toContain(
+      'COPY --from=build /app/packages/shared/node_modules ./packages/shared/node_modules',
+    );
+    expect(dockerfile).toContain(
+      'COPY --from=build /app/packages/server/node_modules ./packages/server/node_modules',
+    );
+
+    for (const ignoreFile of ['.gcloudignore', '.dockerignore']) {
+      const lines = fs
+        .readFileSync(path.join(ROOT, ignoreFile), 'utf8')
+        .split(/\r?\n/)
+        .map((line) => line.trim());
+      expect(lines, `${ignoreFile} must exclude temporary GHA credential files`).toContain(
+        'gha-creds-*.json',
+      );
+    }
+  });
 });
