@@ -3,6 +3,7 @@ import {
   buildShareText,
   getHelsinkiDateString,
   isPangram,
+  MAX_WORD_LENGTH,
   rankForScore,
   recalcScore,
   scoreWord,
@@ -49,6 +50,7 @@ export interface GameState {
   loadPuzzle: (puzzle: Puzzle) => Promise<void>;
   addLetter: (letter: string) => void;
   deleteLetter: () => void;
+  clearWord: () => void;
   shuffleLetters: () => void;
   submitWord: () => Promise<void>;
   unlockHint: (id: string) => void;
@@ -131,7 +133,9 @@ export const useGameStore = create<GameState>()((set, get) => ({
       set({ currentWord: letter });
       return;
     }
-    set((s) => ({ currentWord: s.currentWord + letter }));
+    set((s) =>
+      s.currentWord.length >= MAX_WORD_LENGTH ? s : { currentWord: s.currentWord + letter },
+    );
   },
 
   deleteLetter: () => {
@@ -142,6 +146,14 @@ export const useGameStore = create<GameState>()((set, get) => ({
       return;
     }
     set((s) => ({ currentWord: s.currentWord.slice(0, -1) }));
+  },
+
+  clearWord: () => {
+    const ui = useUiStore.getState();
+    if (ui.wordRejected) {
+      ui.clearWordRejection();
+    }
+    set({ currentWord: '' });
   },
 
   shuffleLetters: () => {

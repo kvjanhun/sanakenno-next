@@ -368,6 +368,7 @@ describe('Gameplay UI Components', () => {
     render(
       <GameControls
         onDelete={onDelete}
+        onClear={vi.fn()}
         onShuffle={onShuffle}
         onShare={onShare}
         shareCopied={false}

@@ -111,16 +111,27 @@ export function GameplayView(): React.JSX.Element {
 
   const handleEscape = useCallback(() => {
     const ui = useUiStore.getState();
-    if (ui.showRanks) {
-      ui.setShowRanks(false);
-    } else if (ui.hintNudgeVisible) {
-      ui.dismissHintNudge();
+    const hasModal =
+      ui.showRules ||
+      ui.showArchive ||
+      ui.showStats ||
+      ui.showSettings ||
+      ui.showVersionHistory ||
+      ui.showAuth ||
+      ui.celebration !== null ||
+      connectToken !== null ||
+      revealPuzzle !== null;
+    if (ui.showRanks) ui.setShowRanks(false);
+    else if (ui.hintNudgeVisible) ui.dismissHintNudge();
+    else if (!hasModal && useGameStore.getState().currentWord.length > 0) {
+      useGameStore.getState().clearWord();
     }
-  }, []);
+  }, [connectToken, revealPuzzle]);
 
   useKeyboard({
     onLetter: (letter) => useGameStore.getState().addLetter(letter),
     onBackspace: () => useGameStore.getState().deleteLetter(),
+    onClearWord: () => useGameStore.getState().clearWord(),
     onShuffle: () => useGameStore.getState().shuffleLetters(),
     onEnter: () => {
       void useGameStore.getState().submitWord();
@@ -442,6 +453,7 @@ export function GameplayView(): React.JSX.Element {
               <div className="mb-3">
                 <GameControls
                   onDelete={() => useGameStore.getState().deleteLetter()}
+                  onClear={() => useGameStore.getState().clearWord()}
                   onShuffle={() => useGameStore.getState().shuffleLetters()}
                   onShare={handleShare}
                   shareCopied={shareCopied}

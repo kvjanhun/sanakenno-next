@@ -38,6 +38,7 @@ export const BASELINE_TARGET_NAMES = new Set([
 export const SCREENSHOT_TARGETS: readonly ScreenshotTarget[] = [
   desk('desktop'),
   desk('desktop-light', 'theme-light'),
+  desk('desktop-long-word', 'type-long-word'),
   desk('desktop-matrix', 'unlock-matrix'),
   desk('desktop-clues-open', 'view-clues-open'),
   desk('desktop-archive', 'view-archive'),
@@ -47,10 +48,13 @@ export const SCREENSHOT_TARGETS: readonly ScreenshotTarget[] = [
   desk('desktop-version-history', 'view-version-history'),
   desk('desktop-sync', 'view-sync'),
   desk('desktop-rules', 'view-rules'),
+  desk('desktop-rules-bottom', 'view-rules-bottom'),
   desk('desktop-announcement-achievement', 'view-announcement-achievement'),
   desk('desktop-hint-nudge', 'view-hint-nudge'),
   mob('mobile'),
   mob('mobile-light', 'theme-light'),
+  mob('mobile-long-word', 'type-long-word'),
+  mob('mobile-long-word-light', 'type-long-word-light'),
   mob('mobile-hints-locked', 'view-hints-locked'),
   mob('mobile-matrix-level1', 'view-matrix-level1'),
   mob('mobile-matrix', 'unlock-matrix'),
@@ -71,6 +75,8 @@ export const SCREENSHOT_TARGETS: readonly ScreenshotTarget[] = [
   mob('mobile-sync-light', 'view-sync-light'),
   mob('mobile-rules', 'view-rules'),
   mob('mobile-rules-light', 'view-rules-light'),
+  mob('mobile-rules-bottom', 'view-rules-bottom'),
+  mob('mobile-rules-light-bottom', 'view-rules-light-bottom'),
   mob('mobile-clues-closed', 'view-clues-closed'),
   mob('mobile-clues-open', 'view-clues-open'),
   mob('mobile-clues-typed', 'view-clues-open-typed'),
@@ -153,7 +159,17 @@ export function buildTargetActionSteps(action?: string): TargetEvalStep[] {
     });
   }
 
-  if (action === 'view-hints-locked') {
+  if (action.startsWith('type-long-word')) {
+    steps.push({
+      expression: `(() => {
+        for (const char of 'eläinlääketieteellinen') {
+          window.dispatchEvent(new KeyboardEvent('keydown', { key: char }));
+        }
+      })()`,
+      awaitPromise: false,
+      delayAfterMs: 300,
+    });
+  } else if (action === 'view-hints-locked') {
     steps.push({
       expression: `(async () => {
         document.querySelector('[data-testid="show-hints-button"]')?.click();
@@ -271,7 +287,16 @@ export function buildTargetActionSteps(action?: string): TargetEvalStep[] {
       delayAfterMs: 400,
     });
   } else if (action.startsWith('view-rules')) {
-    steps.push({ expression: openDialogScript('Säännöt'), awaitPromise: true, delayAfterMs: 400 });
+    const scrollBottom = action.includes('bottom')
+      ? `await new Promise((r) => setTimeout(r, 100));
+         const sc = document.querySelector('dialog[open] .overflow-y-auto, .overflow-y-auto');
+         if (sc) sc.scrollTop = sc.scrollHeight;`
+      : '';
+    steps.push({
+      expression: openDialogScript('Säännöt', scrollBottom),
+      awaitPromise: true,
+      delayAfterMs: 400,
+    });
   } else if (action.startsWith('view-sync')) {
     const openSyncFromSettings = `
       const syncBtn = Array.from(document.querySelectorAll('button')).find((b) => b.textContent?.includes('Hallitse synkronointia'));

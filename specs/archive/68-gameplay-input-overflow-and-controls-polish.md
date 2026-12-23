@@ -1,6 +1,6 @@
 # Spec 68: Gameplay Input Overflow, Quick-Clear & Rules Shortcuts
 
-Status: approved
+Status: shipped
 Branch: spec/68-gameplay-input-overflow-and-controls-polish
 
 ## 1. Objective

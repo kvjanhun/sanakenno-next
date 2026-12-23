@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
+  MAX_WORD_LENGTH,
   STATS_STORAGE_KEY,
   type PlayerStats,
   type PuzzleResponse,
@@ -464,5 +465,27 @@ describe('Gameplay hybrid stores (useGameStore + useUiStore + storage)', () => {
     expect(state.totalPausedMs).toBeGreaterThanOrEqual(fourHoursMs - 1000);
     expect(effectiveElapsedMs).toBeLessThan(activePlayMs + 5000);
     expect(effectiveElapsedMs).toBeGreaterThanOrEqual(activePlayMs - 1000);
+  });
+
+  it('caps addLetter at MAX_WORD_LENGTH (32) and resets word + rejection on clearWord()', async () => {
+    const puzzle = await buildSamplePuzzle(62);
+    await useGameStore.getState().loadPuzzle(puzzle);
+
+    for (const ch of 'eläinlääketieteellinen') {
+      useGameStore.getState().addLetter(ch);
+    }
+    expect(useGameStore.getState().currentWord).toHaveLength(22);
+
+    for (let i = 0; i < 20; i++) {
+      useGameStore.getState().addLetter('a');
+    }
+    expect(useGameStore.getState().currentWord).toHaveLength(MAX_WORD_LENGTH);
+
+    // Rejecting triggers wordRejected; clearWord resets both currentWord and wordRejected
+    await useGameStore.getState().submitWord();
+    expect(useUiStore.getState().wordRejected).toBe(true);
+    useGameStore.getState().clearWord();
+    expect(useGameStore.getState().currentWord).toBe('');
+    expect(useUiStore.getState().wordRejected).toBe(false);
   });
 });

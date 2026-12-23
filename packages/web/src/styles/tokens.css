@@ -384,6 +384,11 @@ html {
   animation: word-cursor-blink 1.15s ease-in-out infinite;
 }
 
+.word-input-viewport[data-overflow='true'] {
+  mask-image: linear-gradient(to right, transparent 0, black 24px);
+  -webkit-mask-image: linear-gradient(to right, transparent 0, black 24px);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .word-cursor {
     animation: none;

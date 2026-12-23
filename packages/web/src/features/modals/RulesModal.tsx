@@ -180,6 +180,67 @@ export function RulesModal({ show, onClose }: RulesModalProps): React.JSX.Elemen
             ovat molemmat hyväksyttäviä.
           </p>
         </div>
+
+        <div
+          className="rounded-xl p-3 space-y-2"
+          style={{ backgroundColor: 'var(--color-bg-secondary)' }}
+        >
+          <div
+            className="font-semibold text-xs uppercase tracking-wider mb-1"
+            style={{ color: 'var(--color-text-primary)' }}
+          >
+            Pikanäppäimet
+          </div>
+          <ul className="space-y-1.5 pl-0 m-0 list-none text-xs leading-relaxed">
+            <li>Kirjoita kirjaimia suoraan näppäimistöllä.</li>
+            <li>
+              <kbd
+                className="font-mono bg-[var(--color-bg-primary)] px-1 py-0.5 rounded border"
+                style={{ borderColor: 'var(--color-border)' }}
+              >
+                Enter
+              </kbd>{' '}
+              lähettää sanan ja{' '}
+              <kbd
+                className="font-mono bg-[var(--color-bg-primary)] px-1 py-0.5 rounded border"
+                style={{ borderColor: 'var(--color-border)' }}
+              >
+                Välilyönti
+              </kbd>{' '}
+              sekoittaa kirjaimet.
+            </li>
+            <li>
+              <kbd
+                className="font-mono bg-[var(--color-bg-primary)] px-1 py-0.5 rounded border"
+                style={{ borderColor: 'var(--color-border)' }}
+              >
+                Askelpalautin
+              </kbd>{' '}
+              poistaa kirjaimen;{' '}
+              <kbd
+                className="font-mono bg-[var(--color-bg-primary)] px-1 py-0.5 rounded border"
+                style={{ borderColor: 'var(--color-border)' }}
+              >
+                Ctrl
+              </kbd>
+              /
+              <kbd
+                className="font-mono bg-[var(--color-bg-primary)] px-1 py-0.5 rounded border"
+                style={{ borderColor: 'var(--color-border)' }}
+              >
+                ⌘
+              </kbd>{' '}
+              +{' '}
+              <kbd
+                className="font-mono bg-[var(--color-bg-primary)] px-1 py-0.5 rounded border"
+                style={{ borderColor: 'var(--color-border)' }}
+              >
+                Askelpalautin
+              </kbd>{' '}
+              tai pitkä Poista-painallus tyhjentää koko sanan.
+            </li>
+          </ul>
+        </div>
       </div>
     </ModalShell>
   );

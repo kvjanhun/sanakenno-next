@@ -14,7 +14,7 @@ sanakenno.fi/
     create-admin.ts          # Admin credential provisioning CLI
     dedup-cloned-players.ts  # Dry-run-by-default exact-ms cloned player deduplication CLI (SQLite & Turso)
     filter-kotus-wordlist.ts # Kotus dictionary filtering & hyphenated lemma extractor
-    screenshot-targets.ts    # Desktop/mobile screenshot scenario targets (incl. settings & version-history) & CDP action builders
+    screenshot-targets.ts    # Desktop/mobile screenshot scenario targets (incl. settings, version-history, long-word & rules) & CDP action builders
     screenshot.ts            # Single-CDP headless Chrome screenshot runner with auto server boot
   .github/workflows/ci-web.yml# GitHub Actions CI & Cloud Run deploy workflow (incl. /api/health & /commit.txt parity check)
   specs/                     # Sequenced specs driving autonomous implementation

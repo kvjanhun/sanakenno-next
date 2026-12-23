@@ -26,10 +26,13 @@ function buildOverlayGradient(themeId: ThemeId, scheme: 'light' | 'dark'): strin
 
 type ControlVariant = 'neutral' | 'accent';
 
+const LONG_PRESS_MS = 400;
+
 function ControlButton({
   label,
   variant,
   onAction,
+  onLongPress,
   accentGloss,
   Icon,
   className = '',
@@ -38,6 +41,7 @@ function ControlButton({
   label: string;
   variant: ControlVariant;
   onAction: () => void;
+  onLongPress?: () => void;
   accentGloss: string;
   Icon: ComponentType<IconProps>;
   className?: string;
@@ -45,6 +49,19 @@ function ControlButton({
 }): React.JSX.Element {
   const isAccent = variant === 'accent';
   const handledByPointerRef = useRef(false);
+  const longPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const clearLongPressTimer = useCallback(() => {
+    if (longPressTimerRef.current !== null) {
+      clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => {
+    if (disabled) clearLongPressTimer();
+    return clearLongPressTimer;
+  }, [disabled, clearLongPressTimer]);
 
   const handlePointerDown = (e: PointerEvent<HTMLButtonElement>): void => {
     if (disabled) return;
@@ -52,6 +69,18 @@ function ControlButton({
     e.currentTarget.releasePointerCapture?.(e.pointerId);
     handledByPointerRef.current = true;
     onAction();
+    if (onLongPress) {
+      clearLongPressTimer();
+      longPressTimerRef.current = setTimeout(() => {
+        longPressTimerRef.current = null;
+        onLongPress();
+      }, LONG_PRESS_MS);
+    }
+  };
+
+  const handlePointerAbort = (): void => {
+    clearLongPressTimer();
+    handledByPointerRef.current = false;
   };
 
   const handleClick = (): void => {
@@ -68,6 +97,9 @@ function ControlButton({
       type="button"
       disabled={disabled}
       onPointerDown={handlePointerDown}
+      onPointerUp={clearLongPressTimer}
+      onPointerCancel={handlePointerAbort}
+      onPointerLeave={handlePointerAbort}
       onClick={handleClick}
       aria-label={label}
       className={`relative min-w-0 overflow-hidden rounded-xl text-sm font-medium transition-transform duration-100 focus-visible:outline-2 focus-visible:outline-offset-2 flex items-center justify-center ${
@@ -112,6 +144,7 @@ function ControlButton({
 
 export interface GameControlsProps {
   onDelete: () => void;
+  onClear: () => void;
   onShuffle: () => void;
   onShare: () => void;
   shareCopied: boolean;
@@ -123,6 +156,7 @@ export interface GameControlsProps {
 
 export function GameControls({
   onDelete,
+  onClear,
   onShuffle,
   onShare,
   shareCopied,
@@ -154,6 +188,7 @@ export function GameControls({
         className="w-20 h-11"
         accentGloss={accentGloss}
         onAction={onDelete}
+        onLongPress={onClear}
         disabled={disabled}
       />
       <ControlButton

@@ -64,9 +64,12 @@ describe('Screenshot Targets & Runner Decomposition (Spec 28)', () => {
     expect(rulesOnly.map((t) => t.name)).toEqual([
       'desktop',
       'desktop-rules',
+      'desktop-rules-bottom',
       'mobile',
       'mobile-rules',
       'mobile-rules-light',
+      'mobile-rules-bottom',
+      'mobile-rules-light-bottom',
     ]);
 
     const versionHistoryOnly = selectScreenshotTargets(['version-history']);
@@ -76,6 +79,15 @@ describe('Screenshot Targets & Runner Decomposition (Spec 28)', () => {
       'mobile',
       'mobile-version-history',
       'mobile-version-history-light',
+    ]);
+
+    const longWordOnly = selectScreenshotTargets(['long-word']);
+    expect(longWordOnly.map((t) => t.name)).toEqual([
+      'desktop',
+      'desktop-long-word',
+      'mobile',
+      'mobile-long-word',
+      'mobile-long-word-light',
     ]);
 
     expect(selectScreenshotTargets(['all'])).toHaveLength(SCREENSHOT_TARGETS.length);
@@ -89,5 +101,7 @@ describe('Screenshot Targets & Runner Decomposition (Spec 28)', () => {
     expect(buildTargetActionSteps('view-version-history-light')).toHaveLength(2);
     expect(buildTargetActionSteps('view-sync-light')).toHaveLength(2);
     expect(buildTargetActionSteps('view-rules')).toHaveLength(1);
+    expect(buildTargetActionSteps('type-long-word')).toHaveLength(1);
+    expect(buildTargetActionSteps('type-long-word-light')).toHaveLength(2);
   });
 });

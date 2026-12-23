@@ -5,6 +5,8 @@ export interface UseKeyboardOptions {
   onLetter: (key: string) => void;
   /** Called when Backspace is pressed. */
   onBackspace: () => void;
+  /** Called when Ctrl+Backspace or Meta+Backspace is pressed to clear the word. */
+  onClearWord?: () => void;
   /** Called when Enter is pressed. */
   onEnter: () => void;
   /** Called when Space is pressed to shuffle outer letters. */
@@ -37,12 +39,19 @@ export function useKeyboard(options: UseKeyboardOptions): void {
       }
 
       if (!opts.enabled) return;
-      if (e.ctrlKey || e.altKey || e.metaKey) return;
 
       const target = e.target as HTMLElement | null;
       if (target?.tagName === 'INPUT' || target?.tagName === 'TEXTAREA') return;
 
       const key = e.key.toLowerCase();
+      if ((e.metaKey || e.ctrlKey) && !e.altKey && key === 'backspace') {
+        e.preventDefault();
+        opts.onClearWord?.();
+        return;
+      }
+
+      if (e.ctrlKey || e.altKey || e.metaKey) return;
+
       const isInteractiveTarget = Boolean(target?.closest?.(INTERACTIVE_SELECTOR));
 
       if (key === 'enter') {
