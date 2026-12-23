@@ -5,6 +5,7 @@ import { handleAcceptedWordEffects } from '../../packages/web/src/features/gamep
 import {
   getOrCreateTelemetrySessionId,
   loadFromStorage,
+  puzzleStateKey,
   saveToStorage,
   STATS_STORAGE_KEY,
   TELEMETRY_SESSION_ID_KEY,
@@ -135,6 +136,7 @@ describe('Lazy player initialization, token recovery & telemetry session_id (Spe
   it('includes a persistent 32-hex anonymous session_id on rank achievement telemetry', () => {
     const achSpy = vi.spyOn(clientModule, 'postAchievement').mockImplementation(() => undefined);
     vi.spyOn(clientModule, 'postWordFind').mockImplementation(() => undefined);
+    vi.spyOn(useAuthStore.getState(), 'syncProgressDebounced').mockImplementation(() => undefined);
 
     const sid = getOrCreateTelemetrySessionId();
     expect(sid).toMatch(/^[0-9a-f]{32}$/);
@@ -170,8 +172,7 @@ describe('Lazy player initialization, token recovery & telemetry session_id (Spe
       bestNoHintScore: 1,
       validLetters: new Set(['a', 'e', 'i', 'k', 'l', 'n', 's']),
       puzzle,
-      startedAt: Date.now() - 5000,
-      totalPausedMs: 0,
+      elapsedMs: 5000,
       scoreBeforeHints: null,
       foundWords: new Set(),
     });
@@ -282,5 +283,96 @@ describe('Lazy player initialization, token recovery & telemetry session_id (Spe
     expect(t1).toBe('final-swapped-tok');
     expect(t2).toBe('final-swapped-tok');
     expect(loadFromStorage(AUTH_TOKEN_STORAGE_KEY)).toBe('final-swapped-tok');
+  });
+
+  it('completes word #1 lazy init in init + sync/progress without transfer/use, while preserving bulk upload for multi-puzzle offline progress', async () => {
+    const firstKey = '1'.repeat(64);
+    const initSpy = vi.spyOn(clientModule, 'postPlayerAuthInit').mockResolvedValueOnce({
+      player_key: firstKey,
+      token: 'word1-tok',
+      player_id: 101,
+    });
+    const transferSpy = vi.spyOn(clientModule, 'postPlayerTransferUse');
+    const syncSpy = vi
+      .spyOn(clientModule, 'postSyncProgress')
+      .mockResolvedValue({ status: 'synced' });
+
+    // Local storage only contains slot 10, which is already queued in pendingSyncQueue
+    saveToStorage(STATS_STORAGE_KEY, { records: [makeStatRecord({ puzzle_number: 10 })] });
+    saveToStorage(puzzleStateKey(10), {
+      foundWords: ['kana'],
+      score: 1,
+      hintsUnlocked: [],
+      elapsedMs: 4000,
+      scoreBeforeHints: null,
+    });
+
+    useAuthStore.getState().syncProgressDebounced({
+      puzzle_number: 10,
+      date: '2026-04-10',
+      found_words: ['kana'],
+      score: 1,
+      max_score: 100,
+      hints_unlocked: [],
+      started_at: 0,
+      total_paused_ms: 0,
+      score_before_hints: null,
+      elapsed_ms: 4000,
+    });
+    await useAuthStore.getState().flushPendingSync();
+
+    expect(initSpy).toHaveBeenCalledTimes(1);
+    expect(transferSpy).not.toHaveBeenCalled();
+    expect(syncSpy).toHaveBeenCalledTimes(1);
+    expect(syncSpy).toHaveBeenCalledWith(
+      'word1-tok',
+      expect.objectContaining({ puzzle_number: 10, found_words: ['kana'] }),
+    );
+
+    // Multi-puzzle offline progress (slot 11 uncovered by pending slot 12) STILL triggers bulk transfer/use
+    window.localStorage.clear();
+    resetInFlightPlayerInit();
+    useAuthStore.setState({ isLoggedIn: false, playerId: null, playerKey: null });
+    initSpy.mockClear();
+    transferSpy.mockClear();
+    syncSpy.mockClear();
+
+    const secondKey = '2'.repeat(64);
+    initSpy.mockResolvedValueOnce({
+      player_key: secondKey,
+      token: 'multi-init-tok',
+      player_id: 102,
+    });
+    transferSpy.mockResolvedValueOnce({
+      token: 'multi-swapped-tok',
+      player_id: 102,
+      session_count: 1,
+      stats: { version: 1, records: [] },
+      puzzle_states: [],
+    });
+
+    saveToStorage(STATS_STORAGE_KEY, {
+      records: [makeStatRecord({ puzzle_number: 11 }), makeStatRecord({ puzzle_number: 12 })],
+    });
+    useAuthStore.getState().syncProgressDebounced({
+      puzzle_number: 12,
+      date: '2026-04-12',
+      found_words: ['kala'],
+      score: 1,
+      max_score: 100,
+      hints_unlocked: [],
+      started_at: 0,
+      total_paused_ms: 0,
+      score_before_hints: null,
+      elapsed_ms: 3000,
+    });
+    await useAuthStore.getState().flushPendingSync();
+
+    expect(initSpy).toHaveBeenCalledTimes(1);
+    expect(transferSpy).toHaveBeenCalledTimes(1);
+    expect(syncSpy).toHaveBeenCalledWith(
+      'multi-swapped-tok',
+      expect.objectContaining({ puzzle_number: 12 }),
+    );
   });
 });

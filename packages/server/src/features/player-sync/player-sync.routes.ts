@@ -34,11 +34,18 @@ export function createPlayerSyncRoutes(db: Kysely<Database>) {
         const payload = c.req.valid('json');
         const puzzle = await getPuzzleForSync(db, payload.puzzle_number);
 
-        await runImmediateTransactionWithRetry(db, async (trx) => {
-          await upsertCanonicalPuzzleProgress(trx, player.playerId, payload, puzzle);
-        });
+        const { state, statsRecord } = await runImmediateTransactionWithRetry(db, (trx) =>
+          upsertCanonicalPuzzleProgress(trx, player.playerId, payload, puzzle),
+        );
 
-        return c.json({ status: 'synced' as const }, 200);
+        return c.json(
+          {
+            status: 'synced' as const,
+            state,
+            ...(statsRecord ? { stats_record: statsRecord } : {}),
+          },
+          200,
+        );
       },
     )
     .post(

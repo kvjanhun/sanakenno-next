@@ -63,8 +63,7 @@ describe('Integrated Gameplay Flow (in-process)', () => {
       score: 0,
       hintsUnlocked: new Set<string>(),
       scoreBeforeHints: null,
-      startedAt: 0,
-      totalPausedMs: 0,
+      elapsedMs: 0,
     });
     useUiStore.setState({
       viewingPuzzleDate: null,
@@ -232,8 +231,7 @@ describe('Integrated Gameplay Flow (in-process)', () => {
       score: 0,
       hintsUnlocked: new Set<string>(),
       scoreBeforeHints: null,
-      startedAt: 0,
-      totalPausedMs: 0,
+      elapsedMs: 0,
     });
 
     const newQueryClient = new QueryClient({

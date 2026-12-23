@@ -52,6 +52,7 @@ export const PuzzleStateSchema = z.object({
   total_paused_ms: z.number().int().nonnegative().optional().default(0),
   score_before_hints: z.number().int().nonnegative().nullable().optional().default(null),
   revealed: z.boolean().optional().default(false),
+  elapsed_ms: z.number().int().nonnegative().optional(),
 });
 
 export const PlayerPreferencesSchema = z.object({

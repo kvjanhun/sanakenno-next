@@ -14,6 +14,7 @@ import {
   saveToStorage,
 } from '../../packages/web/src/features/gameplay/storage.js';
 import { ArchiveModal } from '../../packages/web/src/features/modals/ArchiveModal.js';
+import { useAuthStore } from '../../packages/web/src/features/player-sync/useAuthStore.js';
 
 const mockEntries: ArchiveResponse = [
   {
@@ -231,7 +232,7 @@ describe('Archive & Achievements Täysi kenno Parity (Spec 63)', () => {
     expect(screen.getByText('Täysi kenno')).toBeInTheDocument();
     expect(screen.getByText('16/16 sanaa')).toBeInTheDocument();
 
-    // Select today (slot 25) -> unplayed, then background sync completes and emits sanakenno:sync-reload
+    // Select today (slot 25) -> unplayed, then background sync completes and bumps syncRevision
     fireEvent.click(screen.getByTestId('archive-entry-5'));
     expect(screen.getByText('Ei pelattu')).toBeInTheDocument();
 
@@ -252,7 +253,7 @@ describe('Archive & Achievements Täysi kenno Parity (Spec 63)', () => {
           },
         ],
       });
-      window.dispatchEvent(new CustomEvent('sanakenno:sync-reload'));
+      useAuthStore.getState().bumpSyncRevision();
     });
 
     await waitFor(() => {

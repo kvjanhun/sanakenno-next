@@ -33,7 +33,7 @@ describe('SettingsModal, ModalShell native <dialog>, and live OS theme reactivit
     vi.restoreAllMocks();
   });
 
-  it('shows active cloud sync when online and logged in, and updates live when offline/unauthenticated', () => {
+  it('renders distinct active, offline, and online-guest cloud sync statuses in SettingsModal', () => {
     const { rerender } = render(<SettingsModal show={true} onClose={() => {}} />);
 
     expect(screen.getByText('Pilvitallennus aktiivinen')).toBeInTheDocument();
@@ -43,7 +43,7 @@ describe('SettingsModal, ModalShell native <dialog>, and live OS theme reactivit
       window.dispatchEvent(new Event('offline'));
     });
 
-    expect(screen.getByText('Tallennettu tälle laitteelle (ei yhteyttä)')).toBeInTheDocument();
+    expect(screen.getByText('Ei yhteyttä — tallennettu tälle laitteelle')).toBeInTheDocument();
     expect(screen.queryByText('Pilvitallennus aktiivinen')).not.toBeInTheDocument();
 
     act(() => {
@@ -58,7 +58,10 @@ describe('SettingsModal, ModalShell native <dialog>, and live OS theme reactivit
     });
     rerender(<SettingsModal show={true} onClose={() => {}} />);
 
-    expect(screen.getByText('Tallennettu tälle laitteelle (ei yhteyttä)')).toBeInTheDocument();
+    expect(screen.getByText('Pilvitallennus valmiina')).toBeInTheDocument();
+    expect(
+      screen.queryByText('Ei yhteyttä — tallennettu tälle laitteelle'),
+    ).not.toBeInTheDocument();
   });
 
   it('PuzzleWordsModal only sets revealed_<slot> and triggers syncRevealedPuzzle when word data actually loads, never on fetch error', async () => {
@@ -236,13 +239,14 @@ describe('SettingsModal, ModalShell native <dialog>, and live OS theme reactivit
     fireEvent.click(summary!);
     expect(details.open).toBe(true);
 
-    const licensesBtn = screen.getByRole('button', { name: 'Lisenssit' });
-    expect(footerCard).toContainElement(licensesBtn);
-    expect(licensesBtn).toHaveAttribute('aria-expanded', 'false');
-    expect(licensesBtn).toHaveAttribute('aria-controls', 'settings-licenses-panel');
+    const licensesSummary = screen.getByText('Lisenssit').closest('summary');
+    expect(licensesSummary).not.toBeNull();
+    const licensesDetails = licensesSummary!.closest('details')!;
+    expect(footerCard).toContainElement(licensesDetails);
+    expect(licensesDetails.open).toBe(false);
 
-    fireEvent.click(licensesBtn);
-    expect(licensesBtn).toHaveAttribute('aria-expanded', 'true');
+    fireEvent.click(licensesSummary!);
+    expect(licensesDetails.open).toBe(true);
     expect(footerCard).toContainElement(screen.getByText('Lucide (lucide-react)'));
     expect(screen.getByText('ISC')).toBeInTheDocument();
   });

@@ -15,7 +15,9 @@ describe('Debounced Progress Sync', () => {
 
   it('coalesces multiple rapid progress updates into a single debounced server call', async () => {
     vi.useFakeTimers();
-    const postSpy = vi.spyOn(clientModule, 'postSyncProgress').mockResolvedValue();
+    const postSpy = vi
+      .spyOn(clientModule, 'postSyncProgress')
+      .mockResolvedValue({ status: 'synced' });
 
     // Set auth token in localStorage so store can sync
     saveToStorage(AUTH_TOKEN_STORAGE_KEY, 'test-bearer-token');
@@ -59,7 +61,9 @@ describe('Debounced Progress Sync', () => {
 
   it('flushes pending queue immediately when flushPendingSync is invoked', async () => {
     vi.useFakeTimers();
-    const postSpy = vi.spyOn(clientModule, 'postSyncProgress').mockResolvedValue();
+    const postSpy = vi
+      .spyOn(clientModule, 'postSyncProgress')
+      .mockResolvedValue({ status: 'synced' });
     saveToStorage(AUTH_TOKEN_STORAGE_KEY, 'test-bearer-token');
 
     const payload: SyncProgressPayload = {
@@ -92,7 +96,9 @@ describe('Debounced Progress Sync', () => {
   });
 
   it('flushes pending sync on document visibilitychange to hidden', async () => {
-    const postSpy = vi.spyOn(clientModule, 'postSyncProgress').mockResolvedValue();
+    const postSpy = vi
+      .spyOn(clientModule, 'postSyncProgress')
+      .mockResolvedValue({ status: 'synced' });
     saveToStorage(AUTH_TOKEN_STORAGE_KEY, 'test-bearer-token');
 
     const payload: SyncProgressPayload = {
@@ -133,7 +139,9 @@ describe('Debounced Progress Sync', () => {
   });
 
   it('flushes pending sync when switching puzzles via useGameStore.loadPuzzle', async () => {
-    const postSpy = vi.spyOn(clientModule, 'postSyncProgress').mockResolvedValue();
+    const postSpy = vi
+      .spyOn(clientModule, 'postSyncProgress')
+      .mockResolvedValue({ status: 'synced' });
     saveToStorage(AUTH_TOKEN_STORAGE_KEY, 'test-bearer-token');
 
     const payload: SyncProgressPayload = {
@@ -254,15 +262,15 @@ describe('Debounced Progress Sync', () => {
       hints_unlocked: ['tier1', 'tier2'],
     };
 
-    let resolveFirstCall!: () => void;
-    const firstCallPromise = new Promise<void>((resolve) => {
+    let resolveFirstCall!: (value: { status: 'synced' }) => void;
+    const firstCallPromise = new Promise<{ status: 'synced' }>((resolve) => {
       resolveFirstCall = resolve;
     });
 
     const postSpy = vi
       .spyOn(clientModule, 'postSyncProgress')
       .mockImplementationOnce(() => firstCallPromise)
-      .mockResolvedValueOnce();
+      .mockResolvedValueOnce({ status: 'synced' });
 
     useAuthStore.getState().syncProgressDebounced(payload1);
 
@@ -275,7 +283,7 @@ describe('Debounced Progress Sync', () => {
     // Enqueue a newer payload for the SAME slot while the first network call is in-flight
     useAuthStore.getState().syncProgressDebounced(payload2);
 
-    resolveFirstCall();
+    resolveFirstCall({ status: 'synced' });
     await Promise.all([flushA, flushB]);
 
     // The follow-up pass must have sent payload2 rather than deleting it
@@ -291,7 +299,7 @@ describe('Debounced Progress Sync', () => {
       useAuthStore.getState().flushPendingSync(),
     ]);
     expect(postSpy).toHaveBeenCalledTimes(1);
-    postSpy.mockResolvedValue();
+    postSpy.mockResolvedValue({ status: 'synced' });
     await useAuthStore.getState().flushPendingSync();
   });
 });

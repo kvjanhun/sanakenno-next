@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { ArchiveModal } from '../modals/ArchiveModal.js';
 import { PuzzleWordsModal } from '../modals/PuzzleWordsModal.js';
 import { RulesModal } from '../modals/RulesModal.js';
@@ -8,6 +9,7 @@ import { VersionHistoryModal } from '../modals/VersionHistoryModal.js';
 import { ConnectBanner } from '../player-sync/ConnectBanner.js';
 import { SyncModal } from '../player-sync/SyncModal.js';
 import { useAuthStore } from '../player-sync/useAuthStore.js';
+import { useForegroundSync } from '../player-sync/useForegroundSync.js';
 import { usePaletteStore } from '../theme/usePaletteStore.js';
 import { useThemePreferenceStore } from '../theme/useThemePreferenceStore.js';
 import { AnnouncementBanner } from './AnnouncementBanner.js';
@@ -19,7 +21,7 @@ import { Honeycomb } from './Honeycomb.js';
 import { ArrowLeftIcon, CalendarIcon, CircleHelpIcon, SettingsIcon, StatsIcon } from './icons.js';
 import { MessageBar } from './MessageBar.js';
 import { RankProgress } from './RankProgress.js';
-import { useGameStore } from './useGameStore.js';
+import { setLiveElapsedMsReader, useGameStore } from './useGameStore.js';
 import { useGameTimer } from './useGameTimer.js';
 import { useKeyboard } from './useKeyboard.js';
 import { useMidnightRollover } from './useMidnightRollover.js';
@@ -29,6 +31,7 @@ import { useUiStore } from './useUiStore.js';
 import { WordInput } from './WordInput.js';
 
 export function GameplayView(): React.JSX.Element {
+  const queryClient = useQueryClient();
   const viewingPuzzleDate = useUiStore((s) => s.viewingPuzzleDate);
   const { isLoading, isError, refetch } = usePuzzleQuery(viewingPuzzleDate);
 
@@ -47,8 +50,7 @@ export function GameplayView(): React.JSX.Element {
   const outerLetters = useGameStore((s) => s.outerLetters);
   const hintsUnlocked = useGameStore((s) => s.hintsUnlocked);
   const scoreBeforeHints = useGameStore((s) => s.scoreBeforeHints);
-  const startedAt = useGameStore((s) => s.startedAt);
-  const totalPausedMs = useGameStore((s) => s.totalPausedMs);
+  const timerEpoch = useGameStore((s) => s.timerEpoch);
 
   const message = useUiStore((s) => s.message);
   const messageType = useUiStore((s) => s.messageType);
@@ -70,29 +72,39 @@ export function GameplayView(): React.JSX.Element {
 
   const displayScoreBeforeHints = hintsUnlocked.size === 0 ? score : (scoreBeforeHints ?? 0);
 
-  const timer = useGameTimer((sAt, pausedMs) => {
-    useGameStore.getState().tickTimer(sAt, pausedMs);
+  const puzzleNumber = puzzle?.puzzle_number ?? null;
+  const timer = useGameTimer((elapsed) => {
+    useGameStore.getState().tickTimer(elapsed);
   });
 
   useEffect(() => {
-    if (puzzle && startedAt) {
-      timer.restore(startedAt, totalPausedMs);
-    } else if (puzzle) {
-      timer.start();
+    setLiveElapsedMsReader(timer.getElapsedMs);
+    return () => setLiveElapsedMsReader(null);
+  }, [timer]);
+
+  useEffect(() => {
+    if (puzzleNumber !== null) {
+      timer.restore(useGameStore.getState().elapsedMs);
+    } else {
+      timer.reset();
     }
-  }, [puzzle, startedAt, totalPausedMs, timer]);
+  }, [puzzleNumber, timerEpoch, timer]);
+
+  useForegroundSync();
 
   useMidnightRollover(() => {
+    void queryClient.invalidateQueries({ queryKey: ['archive'] });
+    void queryClient.invalidateQueries({ queryKey: ['puzzle', 'today'] });
+    void useAuthStore
+      .getState()
+      .pullAndMerge()
+      .catch(() => undefined);
     if (useUiStore.getState().viewingPuzzleDate === null) {
       void refetch();
     }
   });
 
-  useEffect(() => {
-    return () => {
-      void useAuthStore.getState().flushPendingSync();
-    };
-  }, [viewingPuzzleDate]);
+  useEffect(() => () => void useAuthStore.getState().flushPendingSync(), [viewingPuzzleDate]);
 
   const [connectToken, setConnectToken] = useState<string | null>(null);
   const sessionCount = useAuthStore((s) => s.sessionCount);
@@ -165,6 +177,12 @@ export function GameplayView(): React.JSX.Element {
   const mainScrollRef = useRef<HTMLElement | null>(null);
   useScrollBoundaryGuard(mainScrollRef);
 
+  const puzzleNumberBadge = puzzle && (
+    <span className="ml-3.5" style={{ color: 'var(--color-accent)', fontWeight: 300 }}>
+      {puzzle.display_number}
+    </span>
+  );
+
   return (
     <div
       className="fixed inset-0 overflow-hidden"
@@ -222,34 +240,14 @@ export function GameplayView(): React.JSX.Element {
                     month: 'numeric',
                   })}
                 </span>
-                {puzzle && (
-                  <span
-                    className="ml-3.5"
-                    style={{
-                      color: 'var(--color-accent)',
-                      fontWeight: 300,
-                    }}
-                  >
-                    {puzzle.display_number}
-                  </span>
-                )}
+                {puzzleNumberBadge}
               </span>
             ) : (
               <>
                 Sanakenno
                 <span style={{ color: 'var(--color-accent)', fontWeight: 800 }}>.</span>
                 <span style={{ fontWeight: 300 }}>fi</span>
-                {puzzle && (
-                  <span
-                    className="ml-3.5"
-                    style={{
-                      color: 'var(--color-accent)',
-                      fontWeight: 300,
-                    }}
-                  >
-                    {puzzle.display_number}
-                  </span>
-                )}
+                {puzzleNumberBadge}
               </>
             )}
           </div>

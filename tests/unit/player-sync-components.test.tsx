@@ -51,8 +51,10 @@ describe('Player Sync UI Components', () => {
       });
     });
 
-    it('shows error when transfer fails', async () => {
-      const mockUseTransfer = vi.fn().mockRejectedValue(new Error('Virheellinen koodi'));
+    it('stays open and renders inline error when useTransfer sets store error without throwing, and closes on Escape via ModalShell', async () => {
+      const mockUseTransfer = vi.fn().mockImplementation(async () => {
+        useAuthStore.setState({ error: 'Virheellinen koodi' });
+      });
       useAuthStore.setState({
         useTransfer: mockUseTransfer,
       } as unknown as Partial<ReturnType<typeof useAuthStore.getState>>);
@@ -60,13 +62,20 @@ describe('Player Sync UI Components', () => {
 
       render(<ConnectBanner token="bad-token" onClose={onClose} />);
 
+      const dialog = screen.getByRole('dialog');
+      expect(dialog.tagName).toBe('DIALOG');
+
       const connectBtn = screen.getByRole('button', { name: 'Yhdistä laite' });
       fireEvent.click(connectBtn);
 
       await waitFor(() => {
-        expect(screen.getByText('Virheellinen koodi')).toBeInTheDocument();
+        expect(screen.getByRole('alert')).toHaveTextContent('Virheellinen koodi');
       });
       expect(onClose).not.toHaveBeenCalled();
+
+      // Escape closes via ModalShell
+      fireEvent.keyDown(window, { key: 'Escape' });
+      expect(onClose).toHaveBeenCalledTimes(1);
     });
   });
 
@@ -74,6 +83,40 @@ describe('Player Sync UI Components', () => {
     it('does not render when show is false', () => {
       render(<SyncModal show={false} onClose={vi.fn()} />);
       expect(screen.queryByText('Tämän laitteen yhdistämiskoodi')).not.toBeInTheDocument();
+    });
+
+    it('does not auto-request a pairing ticket on open for a fresh guest until "Luo yhdistämiskoodi" is clicked', async () => {
+      const mockRequestTicket = vi.fn().mockResolvedValue({
+        ticket: 'fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210',
+        code: '654-321',
+        expires_at: new Date(Date.now() + 900_000).toISOString(),
+      });
+      const mockEnsureInit = vi.fn();
+      const mockRefresh = vi.fn().mockResolvedValue(undefined);
+      useAuthStore.setState({
+        isLoggedIn: false,
+        playerId: null,
+        playerKey: null,
+        requestTransferTicket: mockRequestTicket,
+        ensurePlayerInitialized: mockEnsureInit,
+        refreshSessionCount: mockRefresh,
+      } as unknown as Partial<ReturnType<typeof useAuthStore.getState>>);
+
+      render(<SyncModal show={true} onClose={vi.fn()} />);
+
+      expect(mockRequestTicket).not.toHaveBeenCalled();
+      expect(mockEnsureInit).not.toHaveBeenCalled();
+      expect(mockRefresh).not.toHaveBeenCalled();
+
+      const createCodeBtn = screen.getByRole('button', { name: 'Luo yhdistämiskoodi' });
+      expect(createCodeBtn).toBeInTheDocument();
+      expect(screen.getByPlaceholderText('Esim. 123-456')).toBeInTheDocument();
+
+      fireEvent.click(createCodeBtn);
+      await waitFor(() => {
+        expect(mockRequestTicket).toHaveBeenCalledTimes(1);
+        expect(screen.getByText('654-321')).toBeInTheDocument();
+      });
     });
 
     it('renders modal options and displays player key code', async () => {

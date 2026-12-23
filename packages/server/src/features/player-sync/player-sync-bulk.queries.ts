@@ -15,11 +15,30 @@ import {
 } from '@sanakenno/shared';
 import { sql, type Kysely } from 'kysely';
 import type { Database } from '../../db/schema.js';
-import { getBlockedWords, type SyncPuzzleData } from '../puzzle/puzzle.queries.js';
+import { getWordlistsConfig } from '../puzzle/custom-words.queries.js';
+import type { SyncPuzzleData } from '../puzzle/puzzle.queries.js';
 import { computePuzzle, parseComputedPuzzleData } from '../puzzle/wordlist.js';
 
 const STATE_UPSERT_CHUNK_SIZE = 40;
 const SLOT_IN_QUERY_CHUNK_SIZE = 500;
+
+/** Current and legacy hint IDs permitted to persist in `player_puzzle_states.hints_unlocked`. */
+const ALLOWED_HINT_IDS = new Set<string>([
+  'tier1',
+  'tier2',
+  'tier3',
+  'tier4',
+  'summary',
+  'distribution',
+  'pairs',
+  'pangrams',
+  'suffixes',
+  'grid',
+  'two_letter',
+  'letters',
+  'matrix',
+  'pangram',
+]);
 
 /**
  * Safely parse a JSON string column into a string array, falling back to `[]` on corrupt data.
@@ -83,7 +102,18 @@ export function sanitizeAndMergePuzzleState(
   incoming: SyncPuzzleState,
   meta: Pick<BulkPuzzleMeta, 'allLetters' | 'validWords'> | null,
 ): SyncPuzzleState {
-  let sanitizedIncoming = incoming;
+  const allowedHints = Array.from(
+    new Set(incoming.hints_unlocked.filter((id) => ALLOWED_HINT_IDS.has(id))),
+  );
+  let sanitizedIncoming: SyncPuzzleState = {
+    ...incoming,
+    hints_unlocked: allowedHints,
+    score_before_hints: capScoreBeforeHints(
+      incoming.score_before_hints,
+      incoming.score,
+      allowedHints.length,
+    ),
+  };
   if (meta) {
     const validWords = Array.from(
       new Set(
@@ -94,13 +124,13 @@ export function sanitizeAndMergePuzzleState(
     );
     const recalculatedScore = recalcScore(validWords, meta.allLetters);
     sanitizedIncoming = {
-      ...incoming,
+      ...sanitizedIncoming,
       found_words: validWords,
       score: recalculatedScore,
       score_before_hints: capScoreBeforeHints(
-        incoming.score_before_hints,
+        sanitizedIncoming.score_before_hints,
         recalculatedScore,
-        incoming.hints_unlocked.length,
+        allowedHints.length,
       ),
     };
   }
@@ -207,12 +237,11 @@ export async function preloadBulkPuzzleMeta(
         .selectFrom('puzzles')
         .select(['slot', 'letters', 'center', 'max_score', 'computed_data'])
         .where('slot', 'in', slots)
-        .where('is_active', '=', 1)
         .execute(),
     ),
   );
 
-  let blockedWords: string[] | null = null;
+  let wordlists: { blockedWords: string[]; extraWords: string[] } | null = null;
   for (const rows of puzzleRowChunks) {
     for (const row of rows) {
       const centerNormalized = row.center.trim().toLowerCase();
@@ -225,10 +254,15 @@ export async function preloadBulkPuzzleMeta(
       allLetters.add(centerNormalized);
       let computed = parseComputedPuzzleData(row.computed_data);
       if (!computed) {
-        if (blockedWords === null) {
-          blockedWords = await getBlockedWords(db);
+        if (wordlists === null) {
+          wordlists = await getWordlistsConfig(db);
         }
-        computed = computePuzzle(row.letters, row.center, blockedWords);
+        computed = computePuzzle(
+          row.letters,
+          row.center,
+          wordlists.blockedWords,
+          wordlists.extraWords,
+        );
       }
       metaMap.set(Number(row.slot), {
         allLetters,
@@ -344,7 +378,7 @@ export async function bulkUpsertLocalData(
     let maxScore = meta ? meta.maxScore : (existing?.max_score ?? 0);
     let isDaily = Boolean(existing?.is_daily);
     let playedAtDate = existing?.played_at_date ?? null;
-    let elapsedMs = existing?.elapsed_ms ?? 0;
+    let elapsedMs = Math.max(existing?.elapsed_ms ?? 0, mergedState.elapsed_ms ?? 0);
 
     if (!wasRevealed && isNowRevealed) {
       const existingDerived = existing ? deriveStatsRecordFromState(existing, meta) : null;

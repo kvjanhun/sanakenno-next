@@ -41,6 +41,23 @@ describe('Player Transfer Tickets & 6-Digit Pairing Codes (Kysely + Hono integra
     await harness.destroy();
   });
 
+  const makeStat = (
+    puzzle_number: number,
+    best_score: number,
+    words_found = 2,
+    date = `2026-04-0${puzzle_number}`,
+    elapsed_ms = 1000,
+  ) => ({
+    puzzle_number,
+    date,
+    best_rank: 'Hyvä',
+    best_score,
+    max_score: 50,
+    words_found,
+    hints_used: 0,
+    elapsed_ms,
+  });
+
   async function createPlayer() {
     const res = await harness.client.api.player.auth.init.$post();
     expect(res.status).toBe(200);
@@ -201,47 +218,11 @@ describe('Player Transfer Tickets & 6-Digit Pairing Codes (Kysely + Hono integra
 
     const [resB, resC] = await Promise.all([
       harness.client.api.player.auth.transfer.use.$post(
-        {
-          json: {
-            token: code,
-            stats: {
-              records: [
-                {
-                  puzzle_number: 1,
-                  date: '2026-04-10',
-                  best_rank: 'Hyvä',
-                  best_score: 5,
-                  max_score: 50,
-                  words_found: 2,
-                  hints_used: 0,
-                  elapsed_ms: 1000,
-                },
-              ],
-            },
-          },
-        },
+        { json: { token: code, stats: { records: [makeStat(1, 5, 2, '2026-04-10')] } } },
         { headers: { Authorization: `Bearer ${playerB.token}` } },
       ),
       harness.client.api.player.auth.transfer.use.$post(
-        {
-          json: {
-            token: code,
-            stats: {
-              records: [
-                {
-                  puzzle_number: 2,
-                  date: '2026-04-11',
-                  best_rank: 'Hyvä',
-                  best_score: 7,
-                  max_score: 50,
-                  words_found: 3,
-                  hints_used: 0,
-                  elapsed_ms: 1000,
-                },
-              ],
-            },
-          },
-        },
+        { json: { token: code, stats: { records: [makeStat(2, 7, 3, '2026-04-11')] } } },
         { headers: { Authorization: `Bearer ${playerC.token}` } },
       ),
     ]);
@@ -282,21 +263,7 @@ describe('Player Transfer Tickets & 6-Digit Pairing Codes (Kysely + Hono integra
     await bulkUpsertLocalData(
       harness.db,
       player.player_id,
-      {
-        version: 1,
-        records: [
-          {
-            puzzle_number: 1,
-            date: '2026-04-01',
-            best_rank: 'Hyvä',
-            best_score: 10,
-            max_score: 50,
-            words_found: 2,
-            hints_used: 0,
-            elapsed_ms: 5000,
-          },
-        ],
-      },
+      { version: 1, records: [makeStat(1, 10, 2, '2026-04-01', 5000)] },
       [
         {
           puzzle_number: 1,
@@ -325,16 +292,7 @@ describe('Player Transfer Tickets & 6-Digit Pairing Codes (Kysely + Hono integra
       player.player_id,
       {
         version: 1,
-        records: slots.map((s) => ({
-          puzzle_number: s,
-          date: `2026-04-0${s}`,
-          best_rank: 'Hyvä',
-          best_score: s === 1 ? 5 : 8,
-          max_score: 50,
-          words_found: 3,
-          hints_used: 0,
-          elapsed_ms: 3000,
-        })),
+        records: slots.map((s) => makeStat(s, s === 1 ? 5 : 8, 3, `2026-04-0${s}`, 3000)),
       },
       slots.map((s) => ({
         puzzle_number: s,
@@ -452,6 +410,51 @@ describe('Player Transfer Tickets & 6-Digit Pairing Codes (Kysely + Hono integra
       expect(count).toBe(2);
     } finally {
       vi.useRealTimers();
+    }
+  });
+
+  it('returns 502 on Resend delivery failure without consuming the 10-minute email cooldown', async () => {
+    const player = await createPlayer();
+    const headers = { Authorization: `Bearer ${player.token}` };
+    const originalApiKey = process.env.RESEND_API_KEY;
+    process.env.RESEND_API_KEY = 're_test_key';
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(new Response('Resend outage', { status: 500 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ id: 'email_123' }), { status: 200 }));
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    try {
+      const failedRes = await harness.client.api.player.auth.transfer.create.$post(
+        { json: { email: 'retry-test@example.com' } },
+        { headers },
+      );
+      expect(failedRes.status).toBe(502);
+      expect(await failedRes.json()).toEqual({
+        error: 'Sähköpostin lähetys epäonnistui. Yritä hetken kuluttua uudelleen.',
+      });
+
+      // Immediate retry succeeds because failed delivery did not record cooldown
+      const retryRes = await harness.client.api.player.auth.transfer.create.$post(
+        { json: { email: 'retry-test@example.com' } },
+        { headers },
+      );
+      expect(retryRes.status).toBe(200);
+
+      // Next send to the same email IS blocked by the 10-minute cooldown
+      const throttledRes = await harness.client.api.player.auth.transfer.create.$post(
+        { json: { email: 'retry-test@example.com' } },
+        { headers },
+      );
+      expect(throttledRes.status).toBe(429);
+    } finally {
+      fetchSpy.mockRestore();
+      errSpy.mockRestore();
+      if (originalApiKey === undefined) {
+        delete process.env.RESEND_API_KEY;
+      } else {
+        process.env.RESEND_API_KEY = originalApiKey;
+      }
     }
   });
 });

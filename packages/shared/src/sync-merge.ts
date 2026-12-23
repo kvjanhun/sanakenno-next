@@ -150,6 +150,7 @@ export function mergePuzzleState(local: SyncPuzzleState, server: SyncPuzzleState
     total_paused_ms: Math.max(local.total_paused_ms, server.total_paused_ms),
     score_before_hints: scoreBeforeHints,
     revealed: Boolean(local.revealed || server.revealed),
+    elapsed_ms: Math.max(local.elapsed_ms ?? 0, server.elapsed_ms ?? 0),
   };
 }
 
@@ -190,10 +191,7 @@ export function isPuzzleStateBetterThanServer(
     return true;
   }
   if (local.score > server.score) return true;
-  if (local.started_at > 0 && (server.started_at === 0 || local.started_at < server.started_at)) {
-    return true;
-  }
-  if (local.total_paused_ms > server.total_paused_ms) return true;
+  if ((local.elapsed_ms ?? 0) > (server.elapsed_ms ?? 0)) return true;
   const localScoreBeforeHints = local.hints_unlocked.length > 0 ? local.score_before_hints : null;
   const serverScoreBeforeHints =
     server.hints_unlocked.length > 0 ? server.score_before_hints : null;

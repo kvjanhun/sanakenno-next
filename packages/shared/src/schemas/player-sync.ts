@@ -5,8 +5,11 @@ import {
   PlayerPreferencesSchema,
   PlayerStatsSchema,
   PuzzleStateSchema,
+  StatsRecordSchema,
   SyncPayloadSchema,
 } from './domain.js';
+
+export const SyncPuzzleStateSchema = PuzzleStateSchema;
 
 export const PlayerAuthInitResponseSchema = z.object({
   player_key: z.string().min(1),
@@ -66,8 +69,8 @@ export const SyncProgressPayloadSchema = z.object({
   found_words: z.array(z.string().max(MAX_WORD_LENGTH)).max(2000),
   score: z.number().int().nonnegative(),
   hints_unlocked: z.array(z.string()).max(20),
-  started_at: z.number().int().nonnegative(),
-  total_paused_ms: z.number().int().nonnegative(),
+  started_at: z.number().int().nonnegative().optional().default(0),
+  total_paused_ms: z.number().int().nonnegative().optional().default(0),
   score_before_hints: z.number().int().nonnegative().nullable(),
   revealed: z.boolean().optional().default(false),
   max_score: z.number().int().nonnegative(),
@@ -79,6 +82,14 @@ export const SyncProgressPayloadSchema = z.object({
     .optional(),
   elapsed_ms: z.number().int().nonnegative().optional(),
 });
+
+export const SyncProgressResponseSchema = z.object({
+  status: z.literal('synced'),
+  state: PuzzleStateSchema.optional(),
+  stats_record: StatsRecordSchema.optional(),
+});
+
+export type SyncProgressResponse = z.infer<typeof SyncProgressResponseSchema>;
 
 export const SyncPreferencesPayloadSchema = PlayerPreferencesSchema;
 

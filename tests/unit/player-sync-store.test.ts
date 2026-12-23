@@ -47,9 +47,10 @@ function makePuzzleState(overrides: Partial<SyncPuzzleState> = {}): SyncPuzzleSt
     found_words: ['kana', 'kala'],
     score: 2,
     hints_unlocked: [],
-    started_at: 1000,
+    started_at: 0,
     total_paused_ms: 0,
     score_before_hints: null,
+    elapsed_ms: 60000,
     ...overrides,
   };
 }
@@ -64,8 +65,7 @@ function saveLocalPuzzleState(
     foundWords,
     score,
     hintsUnlocked: [],
-    startedAt: 1000,
-    totalPausedMs: 0,
+    elapsedMs: 60000,
     scoreBeforeHints,
   });
 }
@@ -339,15 +339,16 @@ describe('Player Sync & Reconcile (Web Store)', () => {
     expect(loadFromStorage(AUTH_TOKEN_STORAGE_KEY)).toBe('fresh-tok-2');
   });
 
-  it('reconciles server pull + local-ahead push on initialize and dispatches sync-reload only on change', async () => {
+  it('reconciles server pull + local-ahead push on initialize and increments syncRevision only on change', async () => {
     saveToStorage(AUTH_TOKEN_STORAGE_KEY, 'valid-tok');
     saveToStorage(STATS_STORAGE_KEY, { records: [makeStatRecord({ puzzle_number: 2 })] });
     saveLocalPuzzleState(2, ['kala'], 1, null);
 
     vi.spyOn(clientModule, 'fetchPlayerMe').mockResolvedValue({ player_id: 12, session_count: 2 });
-    const syncSpy = vi.spyOn(clientModule, 'postSyncProgress').mockResolvedValue();
-    const reloadEvents: Event[] = [];
-    window.addEventListener('sanakenno:sync-reload', (e) => reloadEvents.push(e));
+    const syncSpy = vi
+      .spyOn(clientModule, 'postSyncProgress')
+      .mockResolvedValue({ status: 'synced' });
+    const startRevision = useAuthStore.getState().syncRevision;
 
     // Server has puzzle 1 (new locally -> changed = true), lacks puzzle 2 (local ahead -> pushed)
     vi.spyOn(clientModule, 'fetchPlayerSync').mockResolvedValueOnce({
@@ -366,9 +367,9 @@ describe('Player Sync & Reconcile (Web Store)', () => {
       'valid-tok',
       expect.objectContaining({ puzzle_number: 2, found_words: ['kala'] }),
     );
-    expect(reloadEvents).toHaveLength(1);
+    expect(useAuthStore.getState().syncRevision).toBe(startRevision + 1);
 
-    // Second boot when server matches local -> no reload event
+    // Second boot when server matches local -> syncRevision stays unchanged
     vi.spyOn(clientModule, 'fetchPlayerSync').mockResolvedValueOnce({
       stats: {
         version: 1,
@@ -381,7 +382,7 @@ describe('Player Sync & Reconcile (Web Store)', () => {
     });
 
     await useAuthStore.getState().initialize();
-    expect(reloadEvents).toHaveLength(1);
+    expect(useAuthStore.getState().syncRevision).toBe(startRevision + 1);
   });
 
   it('logout preserves local progress by default and wipes when clearLocalProgress: true', async () => {

@@ -9,179 +9,162 @@ import {
   rankForScore,
   rankIndex,
   STATS_STORAGE_KEY,
-  type PlayerPreferences,
   type PlayerStats,
+  type StatsRecord,
   type SyncPayload,
   type SyncProgressPayload,
+  type SyncProgressResponse,
   type SyncPuzzleState,
 } from '@sanakenno/shared';
-import { filterVisibleHintIds } from '../gameplay/hints.js';
 import {
   getRawStorage,
-  HINT_NUDGE_DISMISSED_KEY,
   isPuzzleRevealed,
   loadFromStorage,
   puzzleStateKey,
+  resolvePersistedElapsedMs,
   revealedKey,
   saveToStorage,
   setRawStorage,
   type PersistedPuzzleState,
 } from '../gameplay/storage.js';
-import { useUiStore } from '../gameplay/useUiStore.js';
-import { PREFERENCES_UPDATED_AT_KEY, usePaletteStore } from '../theme/usePaletteStore.js';
-import { useThemePreferenceStore } from '../theme/useThemePreferenceStore.js';
+import { PREFERENCES_UPDATED_AT_KEY } from '../theme/usePaletteStore.js';
+import {
+  applyServerPreferences,
+  buildLocalPreferences,
+  buildRevealedSyncPayload,
+  clearAllLocalProgress,
+  clearLocalHintNudgeState,
+  gatherLocalData,
+  hasPendingLocalPreferences,
+} from './sync-local.js';
 
-export { AUTH_TOKEN_STORAGE_KEY, PREFERENCES_UPDATED_AT_KEY };
+export {
+  applyServerPreferences,
+  AUTH_TOKEN_STORAGE_KEY,
+  buildLocalPreferences,
+  buildRevealedSyncPayload,
+  clearAllLocalProgress,
+  clearLocalHintNudgeState,
+  gatherLocalData,
+  hasPendingLocalPreferences,
+  PREFERENCES_UPDATED_AT_KEY,
+};
 export const PLAYER_KEY_STORAGE_KEY = 'sanakenno_player_key';
 export const LINKED_STATE_STORAGE_KEY = 'sanakenno_device_linked';
 
-export function gatherLocalData(): {
-  stats: PlayerStats;
-  puzzle_states: SyncPuzzleState[];
-} {
-  const stats = loadFromStorage<PlayerStats>(STATS_STORAGE_KEY) ?? emptyStats();
-  const puzzle_states: SyncPuzzleState[] = [];
-  const statsSlotSet = new Set(stats.records.map((r) => r.puzzle_number));
-  const candidateSlots = new Set<number>(statsSlotSet);
-
-  if (typeof window !== 'undefined' && window.localStorage) {
-    try {
-      for (let i = 0; i < window.localStorage.length; i++) {
-        const key = window.localStorage.key(i);
-        const stateMatch = key ? /^sanakenno_state_(\d+)$/.exec(key) : null;
-        if (stateMatch?.[1]) {
-          candidateSlots.add(Number(stateMatch[1]));
-          continue;
-        }
-        const revealedMatch = key ? /^revealed_(\d+)$/.exec(key) : null;
-        if (revealedMatch?.[1] && window.localStorage.getItem(key!) === 'true') {
-          candidateSlots.add(Number(revealedMatch[1]));
-        }
-      }
-    } catch {
-      // Ignore storage enumeration issues
-    }
-  }
-
-  for (const puzzleNumber of candidateSlots) {
-    const revealed = isPuzzleRevealed(puzzleNumber);
-    const raw = getRawStorage(puzzleStateKey(puzzleNumber));
-    if (!raw) {
-      if (revealed) {
-        puzzle_states.push({
-          puzzle_number: puzzleNumber,
-          found_words: [],
-          score: 0,
-          hints_unlocked: [],
-          started_at: 0,
-          total_paused_ms: 0,
-          score_before_hints: null,
-          revealed: true,
-        });
-      }
-      continue;
-    }
-    try {
-      const saved = JSON.parse(raw) as PersistedPuzzleState;
-      const foundWords = Array.isArray(saved.foundWords) ? saved.foundWords : [];
-      const hintsUnlocked = filterVisibleHintIds(saved.hintsUnlocked ?? []);
-      if (
-        !revealed &&
-        !statsSlotSet.has(puzzleNumber) &&
-        foundWords.length === 0 &&
-        hintsUnlocked.length === 0
-      ) {
-        continue;
-      }
-      puzzle_states.push({
-        puzzle_number: puzzleNumber,
-        found_words: foundWords,
-        score: saved.score ?? 0,
-        hints_unlocked: hintsUnlocked,
-        started_at: saved.startedAt ?? 0,
-        total_paused_ms: saved.totalPausedMs ?? 0,
-        score_before_hints: hintsUnlocked.length > 0 ? (saved.scoreBeforeHints ?? null) : null,
-        ...(revealed ? { revealed: true } : {}),
-      });
-    } catch {
-      if (revealed) {
-        puzzle_states.push({
-          puzzle_number: puzzleNumber,
-          found_words: [],
-          score: 0,
-          hints_unlocked: [],
-          started_at: 0,
-          total_paused_ms: 0,
-          score_before_hints: null,
-          revealed: true,
-        });
-      }
-    }
-  }
-
-  return { stats, puzzle_states };
-}
-
-function isHintNudgeDismissedLocally(): boolean {
-  return (
-    useUiStore.getState().hintNudgeDismissed ||
-    loadFromStorage<boolean>(HINT_NUDGE_DISMISSED_KEY) === true
-  );
-}
-
-export function clearLocalHintNudgeState(): void {
-  useUiStore.getState().clearHintNudgePersistenceLocal();
-}
-
-export function hasPendingLocalPreferences(): boolean {
-  const localTs = loadFromStorage<string>(PREFERENCES_UPDATED_AT_KEY);
-  return Boolean((localTs && Date.parse(localTs) > 0) || isHintNudgeDismissedLocally());
-}
-
-export function buildLocalPreferences(): PlayerPreferences {
-  const hintNudgeDismissed = isHintNudgeDismissedLocally();
+function mergeAuthoritativeStatsRecord(
+  localRecord: StatsRecord,
+  serverRecord: StatsRecord,
+  revealed: boolean,
+): StatsRecord {
+  const mergedRaw = mergeStatsRecord(localRecord, serverRecord);
+  if (serverRecord.max_score <= 0) return mergedRaw;
+  const promotedRank = !revealed
+    ? rankForScore(mergedRaw.best_score, serverRecord.max_score)
+    : mergedRaw.best_rank;
   return {
-    themeId: usePaletteStore.getState().themeId,
-    themePreference: useThemePreferenceStore.getState().preference,
-    ...(hintNudgeDismissed ? { hintNudgeDismissed: true } : {}),
-    updated_at: loadFromStorage<string>(PREFERENCES_UPDATED_AT_KEY) ?? new Date(0).toISOString(),
+    ...mergedRaw,
+    max_score: serverRecord.max_score,
+    best_rank:
+      rankIndex(promotedRank) > rankIndex(mergedRaw.best_rank) ? promotedRank : mergedRaw.best_rank,
   };
 }
 
-export function applyServerPreferences(
-  server: PlayerPreferences | null | undefined,
-  syncPush: () => void,
-): void {
-  const localTs = loadFromStorage<string>(PREFERENCES_UPDATED_AT_KEY) ?? new Date(0).toISOString();
-  const localDismissed = isHintNudgeDismissedLocally();
+/**
+ * Persist authoritative server-recalculated `state` and `stats_record` returned by
+ * `POST /api/player/sync/progress` into local storage, returning true when anything changed.
+ */
+export function applySyncedProgressResponse(response: SyncProgressResponse): boolean {
+  let changed = false;
 
-  if (!server) {
-    if (Date.parse(localTs) > 0 || localDismissed) syncPush();
-    return;
-  }
-
-  if (server.hintNudgeDismissed && !localDismissed) {
-    useUiStore.getState().setHintNudgeDismissedLocal(true);
-  }
-
-  const needsPushForDismissed = localDismissed && !server.hintNudgeDismissed;
-
-  if (Date.parse(localTs) >= Date.parse(server.updated_at)) {
-    if (Date.parse(localTs) > Date.parse(server.updated_at) || needsPushForDismissed) {
-      syncPush();
+  if (response.state) {
+    const serverState = response.state;
+    const slot = serverState.puzzle_number;
+    if (serverState.revealed && !isPuzzleRevealed(slot)) {
+      setRawStorage(revealedKey(slot), 'true');
+      changed = true;
     }
-    return;
+
+    const key = puzzleStateKey(slot);
+    const localParsed = loadFromStorage<PersistedPuzzleState>(key);
+    const serverElapsed = Math.max(0, serverState.elapsed_ms ?? 0);
+
+    if (!localParsed) {
+      saveToStorage<PersistedPuzzleState>(key, {
+        foundWords: serverState.found_words,
+        score: serverState.score,
+        hintsUnlocked: serverState.hints_unlocked,
+        elapsedMs: serverElapsed,
+        scoreBeforeHints: serverState.score_before_hints,
+      });
+      changed = true;
+    } else {
+      const localElapsed = resolvePersistedElapsedMs(localParsed);
+      const mergedWords = Array.from(
+        new Set([...(localParsed.foundWords ?? []), ...serverState.found_words]),
+      );
+      const mergedHints = Array.from(
+        new Set([...(localParsed.hintsUnlocked ?? []), ...serverState.hints_unlocked]),
+      );
+      const serverCoversAllWords = mergedWords.length === serverState.found_words.length;
+      const nextScore = serverCoversAllWords
+        ? serverState.score
+        : Math.max(localParsed.score ?? 0, serverState.score);
+      const nextScoreBeforeHints =
+        mergedHints.length === 0
+          ? null
+          : serverCoversAllWords
+            ? serverState.score_before_hints
+            : (localParsed.scoreBeforeHints ?? serverState.score_before_hints);
+      const nextPersisted: PersistedPuzzleState = {
+        foundWords: mergedWords,
+        score: nextScore,
+        hintsUnlocked: mergedHints,
+        elapsedMs: Math.max(localElapsed, serverElapsed),
+        scoreBeforeHints: nextScoreBeforeHints,
+      };
+      const localNormalized: PersistedPuzzleState = {
+        foundWords: localParsed.foundWords ?? [],
+        score: localParsed.score ?? 0,
+        hintsUnlocked: localParsed.hintsUnlocked ?? [],
+        elapsedMs: localElapsed,
+        scoreBeforeHints: localParsed.scoreBeforeHints ?? null,
+      };
+      if (JSON.stringify(nextPersisted) !== JSON.stringify(localNormalized)) {
+        saveToStorage<PersistedPuzzleState>(key, nextPersisted);
+        changed = true;
+      }
+    }
   }
 
-  if (server.themeId) usePaletteStore.getState().setLocal(server.themeId);
-  if (server.themePreference) {
-    useThemePreferenceStore.getState().setLocal(server.themePreference);
-  }
-  saveToStorage(PREFERENCES_UPDATED_AT_KEY, server.updated_at);
+  if (response.stats_record) {
+    const serverRecord = response.stats_record;
+    const slot = serverRecord.puzzle_number;
+    const revealed = Boolean(response.state?.revealed) || isPuzzleRevealed(slot);
+    const localStats = loadFromStorage<PlayerStats>(STATS_STORAGE_KEY) ?? emptyStats();
+    const records = [...localStats.records];
+    const idx = records.findIndex((r) => r.puzzle_number === slot);
 
-  if (needsPushForDismissed) {
-    syncPush();
+    if (idx === -1) {
+      if (!revealed || response.state?.revealed) {
+        records.push(serverRecord);
+        saveToStorage(STATS_STORAGE_KEY, { records, version: 1 });
+        changed = true;
+      }
+    } else {
+      const localRecord = records[idx]!;
+      const nextRecord = revealed
+        ? { ...localRecord, max_score: serverRecord.max_score || localRecord.max_score }
+        : mergeAuthoritativeStatsRecord(localRecord, serverRecord, false);
+      if (JSON.stringify(nextRecord) !== JSON.stringify(localRecord)) {
+        records[idx] = nextRecord;
+        saveToStorage(STATS_STORAGE_KEY, { records, version: 1 });
+        changed = true;
+      }
+    }
   }
+
+  return changed;
 }
 
 export function pullAndMergeData(payload: SyncPayload, onPushPreferences: () => void): boolean {
@@ -209,21 +192,11 @@ export function pullAndMergeData(payload: SyncPayload, onPushPreferences: () => 
         statsChanged = true;
       } else {
         const localRecord = mergedRecords[idx]!;
-        const mergedRaw = mergeStatsRecord(localRecord, serverRecord);
-        let merged = mergedRaw;
-        if (serverRecord.max_score > 0) {
-          const promotedRank = !isPuzzleRevealed(serverRecord.puzzle_number)
-            ? rankForScore(mergedRaw.best_score, serverRecord.max_score)
-            : mergedRaw.best_rank;
-          merged = {
-            ...mergedRaw,
-            max_score: serverRecord.max_score,
-            best_rank:
-              rankIndex(promotedRank) > rankIndex(mergedRaw.best_rank)
-                ? promotedRank
-                : mergedRaw.best_rank,
-          };
-        }
+        const merged = mergeAuthoritativeStatsRecord(
+          localRecord,
+          serverRecord,
+          isPuzzleRevealed(serverRecord.puzzle_number),
+        );
         if (JSON.stringify(merged) !== JSON.stringify(localRecord)) {
           mergedRecords[idx] = merged;
           statsChanged = true;
@@ -232,68 +205,64 @@ export function pullAndMergeData(payload: SyncPayload, onPushPreferences: () => 
     }
   }
 
-  const statsByPuzzle = new Map<number, number>();
-  for (const r of payload.stats?.records ?? []) {
+  const statsElapsedByPuzzle = new Map<number, number>();
+  for (const r of mergedRecords) {
     if (typeof r.elapsed_ms === 'number' && Number.isFinite(r.elapsed_ms) && r.elapsed_ms >= 0) {
-      statsByPuzzle.set(r.puzzle_number, r.elapsed_ms);
+      statsElapsedByPuzzle.set(r.puzzle_number, r.elapsed_ms);
     }
   }
 
-  // Merge puzzle states
+  // Merge puzzle states monotonically with elapsedMs
   if (payload.puzzle_states) {
-    const now = Date.now();
     for (const serverState of payload.puzzle_states) {
-      const stateRevealed =
-        Boolean(serverState.revealed) || isPuzzleRevealed(serverState.puzzle_number);
-      const key = puzzleStateKey(serverState.puzzle_number);
+      const slot = serverState.puzzle_number;
+      const stateRevealed = Boolean(serverState.revealed) || isPuzzleRevealed(slot);
+      const key = puzzleStateKey(slot);
       const raw = getRawStorage(key);
-      const remoteElapsedMs = statsByPuzzle.get(serverState.puzzle_number);
+      const remoteElapsedMs = serverState.elapsed_ms ?? statsElapsedByPuzzle.get(slot) ?? 0;
       let finalMergedScore = serverState.score;
       let finalMergedWordCount = serverState.found_words.length;
+
       if (!raw) {
-        const rebasedPausedMs =
-          remoteElapsedMs !== undefined && serverState.started_at > 0
-            ? Math.max(
-                serverState.total_paused_ms,
-                Math.max(0, now - serverState.started_at - remoteElapsedMs),
-              )
-            : serverState.total_paused_ms;
         const newState: PersistedPuzzleState = {
           foundWords: serverState.found_words,
           score: serverState.score,
           hintsUnlocked: serverState.hints_unlocked,
-          startedAt: serverState.started_at,
-          totalPausedMs: rebasedPausedMs,
+          elapsedMs: Math.max(0, remoteElapsedMs),
           scoreBeforeHints: serverState.score_before_hints,
-          ...(remoteElapsedMs !== undefined ? { lastActiveAt: now } : {}),
         };
         saveToStorage(key, newState);
         changed = true;
       } else {
         try {
           const localParsed = JSON.parse(raw) as PersistedPuzzleState;
+          const localElapsedMs = resolvePersistedElapsedMs(
+            localParsed,
+            statsElapsedByPuzzle.get(slot) ?? 0,
+          );
           const localAsSync: SyncPuzzleState = {
-            puzzle_number: serverState.puzzle_number,
+            puzzle_number: slot,
             found_words: localParsed.foundWords ?? [],
             score: localParsed.score ?? 0,
             hints_unlocked: localParsed.hintsUnlocked ?? [],
-            started_at: localParsed.startedAt ?? 0,
-            total_paused_ms: localParsed.totalPausedMs ?? 0,
+            started_at: 0,
+            total_paused_ms: 0,
             score_before_hints: localParsed.scoreBeforeHints ?? null,
+            elapsed_ms: localElapsedMs,
           };
-          const merged = mergePuzzleState(localAsSync, serverState);
+          const normalizedServer: SyncPuzzleState = {
+            ...serverState,
+            elapsed_ms: Math.max(0, remoteElapsedMs),
+          };
+          const merged = mergePuzzleState(localAsSync, normalizedServer);
           finalMergedScore = merged.score;
           finalMergedWordCount = merged.found_words.length;
           const mergedPersisted: PersistedPuzzleState = {
             foundWords: merged.found_words,
             score: merged.score,
             hintsUnlocked: merged.hints_unlocked,
-            startedAt: merged.started_at,
-            totalPausedMs: merged.total_paused_ms,
+            elapsedMs: Math.max(0, merged.elapsed_ms ?? localElapsedMs),
             scoreBeforeHints: merged.score_before_hints,
-            ...(localParsed.lastActiveAt !== undefined
-              ? { lastActiveAt: localParsed.lastActiveAt }
-              : {}),
           };
           if (JSON.stringify(mergedPersisted) !== JSON.stringify(localParsed)) {
             saveToStorage(key, mergedPersisted);
@@ -305,9 +274,7 @@ export function pullAndMergeData(payload: SyncPayload, onPushPreferences: () => 
       }
 
       if (!stateRevealed) {
-        const recIdx = mergedRecords.findIndex(
-          (r) => r.puzzle_number === serverState.puzzle_number,
-        );
+        const recIdx = mergedRecords.findIndex((r) => r.puzzle_number === slot);
         if (recIdx !== -1) {
           const rec = mergedRecords[recIdx]!;
           if (finalMergedScore > rec.best_score || finalMergedWordCount > rec.words_found) {
@@ -341,10 +308,12 @@ export function pushLocalDataAheadOfServer(
   local: ReturnType<typeof gatherLocalData>,
   server: SyncPayload,
   actions: {
-    syncProgress: (payload: SyncProgressPayload) => Promise<void>;
+    syncProgress: (payload: SyncProgressPayload) => Promise<SyncProgressResponse | void>;
+    onApplied?: () => void;
   },
-): { pushedPuzzles: number } {
+): { pushedPuzzles: number; done: Promise<boolean> } {
   let pushedPuzzles = 0;
+  const pending: Promise<boolean>[] = [];
 
   const localStatsByPuzzle = new Map(
     local.stats.records.map((record) => [record.puzzle_number, record]),
@@ -378,28 +347,41 @@ export function pushLocalDataAheadOfServer(
     );
 
     if (statsAhead || stateAhead) {
-      void actions.syncProgress({
-        puzzle_number: puzzleNumber,
-        date: localRecord?.date ?? serverRecord?.date ?? getHelsinkiDateString(),
-        found_words: localState?.found_words ?? [],
-        score: localState?.score ?? localRecord?.best_score ?? 0,
-        hints_unlocked: localState?.hints_unlocked ?? [],
-        started_at: localState?.started_at ?? 0,
-        total_paused_ms: localState?.total_paused_ms ?? 0,
-        score_before_hints:
-          localState && localState.hints_unlocked.length > 0
-            ? (localState.score_before_hints ?? localRecord?.best_no_hint_score ?? null)
-            : null,
-        revealed: Boolean(localState?.revealed),
-        max_score: localRecord?.max_score ?? serverRecord?.max_score ?? 100,
-        best_no_hint_score: localRecord?.best_no_hint_score,
-        is_daily: localRecord?.is_daily,
-        played_at_date: localRecord?.played_at_date,
-        elapsed_ms: localRecord?.elapsed_ms,
-      });
+      const elapsedMs = Math.max(localState?.elapsed_ms ?? 0, localRecord?.elapsed_ms ?? 0);
+      const task = actions
+        .syncProgress({
+          puzzle_number: puzzleNumber,
+          date: localRecord?.date ?? serverRecord?.date ?? getHelsinkiDateString(),
+          found_words: localState?.found_words ?? [],
+          score: localState?.score ?? localRecord?.best_score ?? 0,
+          hints_unlocked: localState?.hints_unlocked ?? [],
+          started_at: 0,
+          total_paused_ms: 0,
+          score_before_hints:
+            localState && localState.hints_unlocked.length > 0
+              ? (localState.score_before_hints ?? localRecord?.best_no_hint_score ?? null)
+              : null,
+          revealed: Boolean(localState?.revealed),
+          max_score: localRecord?.max_score ?? serverRecord?.max_score ?? 100,
+          best_no_hint_score: localRecord?.best_no_hint_score,
+          is_daily: localRecord?.is_daily,
+          played_at_date: localRecord?.played_at_date,
+          elapsed_ms: elapsedMs,
+        })
+        .then((res) => (res ? applySyncedProgressResponse(res) : false))
+        .catch(() => false);
+      pending.push(task);
       pushedPuzzles++;
     }
   }
 
-  return { pushedPuzzles };
+  const done = Promise.all(pending).then((results) => {
+    const applied = results.some(Boolean);
+    if (applied) {
+      actions.onApplied?.();
+    }
+    return applied;
+  });
+
+  return { pushedPuzzles, done };
 }

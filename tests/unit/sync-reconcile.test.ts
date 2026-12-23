@@ -4,6 +4,8 @@ import {
   STATS_STORAGE_KEY,
   type PlayerStats,
   type PuzzleResponse,
+  type StatsRecord,
+  type SyncPuzzleState,
 } from '../../packages/shared/src/index.js';
 import * as clientModule from '../../packages/web/src/api/client.js';
 import { hashWord } from '../../packages/web/src/features/gameplay/hash.js';
@@ -25,56 +27,172 @@ import {
 } from '../../packages/web/src/features/player-sync/sync-reconcile.js';
 import { useAuthStore } from '../../packages/web/src/features/player-sync/useAuthStore.js';
 
-describe('sync-reconcile active elapsed_ms rebasing', () => {
+function rec(overrides: Partial<StatsRecord> = {}): StatsRecord {
+  return {
+    puzzle_number: 1,
+    date: '2026-12-01',
+    best_rank: 'Hyvä alku',
+    best_score: 10,
+    max_score: 100,
+    words_found: 2,
+    hints_used: 0,
+    elapsed_ms: 4000,
+    ...overrides,
+  };
+}
+
+function pState(overrides: Partial<SyncPuzzleState> = {}): SyncPuzzleState & { revealed: boolean } {
+  return {
+    puzzle_number: 1,
+    found_words: [],
+    score: 0,
+    hints_unlocked: [],
+    started_at: 0,
+    total_paused_ms: 0,
+    score_before_hints: null,
+    revealed: false,
+    ...overrides,
+  };
+}
+
+describe('sync-reconcile monotonic elapsedMs & authoritative merge', () => {
   beforeEach(() => {
     window.localStorage.clear();
   });
 
-  it('rebases totalPausedMs when hydrating a remote puzzle state onto a fresh device hours later', () => {
+  it('preserves monotonic elapsedMs without wall-clock inflation across a 12-hour multi-device gap', () => {
     const now = Date.now();
-    const sixHoursMs = 6 * 60 * 60 * 1000;
+    const twelveHoursMs = 12 * 60 * 60 * 1000;
     const activeElapsedMs = 45_000;
-    const startedAt = now - sixHoursMs - activeElapsedMs;
+    const startedAt = now - twelveHoursMs - activeElapsedMs;
 
     const changed = pullAndMergeData(
       {
         stats: {
           version: 1,
           records: [
-            {
+            rec({
               puzzle_number: 70,
               date: '2026-11-21',
-              best_rank: 'Hyvä alku',
               best_score: 5,
-              max_score: 100,
-              words_found: 2,
-              hints_used: 0,
               elapsed_ms: activeElapsedMs,
-            },
+            }),
           ],
         },
         puzzle_states: [
-          {
+          pState({
             puzzle_number: 70,
             found_words: ['kana', 'kala'],
             score: 5,
-            hints_unlocked: [],
             started_at: startedAt,
-            total_paused_ms: 0,
-            score_before_hints: null,
-          },
+            elapsed_ms: activeElapsedMs,
+          }),
         ],
       },
       vi.fn(),
     );
 
     expect(changed).toBe(true);
-    const persisted = loadFromStorage<PersistedPuzzleState>(puzzleStateKey(70));
-    expect(persisted).not.toBeNull();
-    expect(persisted?.lastActiveAt).toBeDefined();
-    const effectiveElapsedMs = now - (persisted?.startedAt ?? 0) - (persisted?.totalPausedMs ?? 0);
-    expect(effectiveElapsedMs).toBeLessThanOrEqual(activeElapsedMs + 1000);
-    expect(effectiveElapsedMs).toBeGreaterThanOrEqual(activeElapsedMs - 1000);
+    expect(loadFromStorage<PersistedPuzzleState>(puzzleStateKey(70))?.elapsedMs).toBe(
+      activeElapsedMs,
+    );
+
+    // Merging a second device's smaller elapsed_ms 12 hours later stays monotonic at 45_000ms
+    const secondMerge = pullAndMergeData(
+      {
+        stats: { version: 1, records: [] },
+        puzzle_states: [
+          pState({
+            puzzle_number: 70,
+            found_words: ['kana', 'kala', 'lakana'],
+            score: 11,
+            started_at: startedAt,
+            elapsed_ms: 20_000,
+          }),
+        ],
+      },
+      vi.fn(),
+    );
+    expect(secondMerge).toBe(true);
+    expect(loadFromStorage<PersistedPuzzleState>(puzzleStateKey(70))?.elapsedMs).toBe(
+      activeElapsedMs,
+    );
+  });
+
+  it('applies authoritative server state and stats_record returned on non-open puzzle word-union push', async () => {
+    saveToStorage<PlayerStats>(STATS_STORAGE_KEY, {
+      version: 1,
+      records: [rec({ puzzle_number: 64, date: '2026-12-07', elapsed_ms: 15_000 })],
+    });
+    saveToStorage<PersistedPuzzleState>(puzzleStateKey(64), {
+      foundWords: ['kana', 'kala'],
+      score: 10,
+      hintsUnlocked: [],
+      elapsedMs: 15_000,
+      scoreBeforeHints: null,
+    });
+
+    const onApplied = vi.fn();
+    const { pushedPuzzles, done } = pushLocalDataAheadOfServer(
+      gatherLocalData(),
+      {
+        stats: {
+          version: 1,
+          records: [
+            rec({
+              puzzle_number: 64,
+              date: '2026-12-07',
+              best_rank: 'Hyvä',
+              best_score: 20,
+              elapsed_ms: 12_000,
+            }),
+          ],
+        },
+        puzzle_states: [
+          pState({
+            puzzle_number: 64,
+            found_words: ['lakana', 'kansallinen'],
+            score: 20,
+            elapsed_ms: 12_000,
+          }),
+        ],
+      },
+      {
+        syncProgress: async () => ({
+          status: 'synced',
+          state: pState({
+            puzzle_number: 64,
+            found_words: ['kana', 'kala', 'lakana', 'kansallinen'],
+            score: 75,
+            elapsed_ms: 15_000,
+          }),
+          stats_record: rec({
+            puzzle_number: 64,
+            date: '2026-12-07',
+            best_rank: 'Ällistyttävä',
+            best_score: 75,
+            words_found: 4,
+            elapsed_ms: 15_000,
+          }),
+        }),
+        onApplied,
+      },
+    );
+
+    expect(pushedPuzzles).toBe(1);
+    expect(await done).toBe(true);
+    expect(onApplied).toHaveBeenCalledTimes(1);
+
+    const updatedState = loadFromStorage<PersistedPuzzleState>(puzzleStateKey(64));
+    expect(updatedState?.score).toBe(75);
+    expect(updatedState?.foundWords.sort()).toEqual(['kala', 'kana', 'kansallinen', 'lakana']);
+
+    const updatedStats = loadFromStorage<PlayerStats>(STATS_STORAGE_KEY);
+    expect(updatedStats?.records.find((r) => r.puzzle_number === 64)).toMatchObject({
+      best_score: 75,
+      best_rank: 'Ällistyttävä',
+      words_found: 4,
+    });
   });
 
   it('round-trips revealed_<slot> for unplayed puzzles across gatherLocalData, pushLocalDataAheadOfServer, pullAndMergeData, and syncRevealedPuzzle', async () => {
@@ -126,7 +244,9 @@ describe('sync-reconcile active elapsed_ms rebasing', () => {
 
     // syncRevealedPuzzle pushes revealed: true when logged in
     saveToStorage(AUTH_TOKEN_STORAGE_KEY, 'tok-reveal');
-    const postSpy = vi.spyOn(clientModule, 'postSyncProgress').mockResolvedValue();
+    const postSpy = vi
+      .spyOn(clientModule, 'postSyncProgress')
+      .mockResolvedValue({ status: 'synced' });
     await useAuthStore.getState().syncRevealedPuzzle(90);
     expect(postSpy).toHaveBeenCalledWith(
       'tok-reveal',
@@ -143,14 +263,12 @@ describe('sync-reconcile active elapsed_ms rebasing', () => {
     const localStats: PlayerStats = {
       version: 1,
       records: [
-        {
+        rec({
           puzzle_number: 42,
-          date: '2026-12-01',
           best_rank: 'Täysi kenno',
           best_score: 150,
           max_score: 155,
           words_found: 30,
-          hints_used: 0,
           elapsed_ms: 12000,
           longest_word: 'kansallinen',
           pangrams_found: 1,
@@ -158,18 +276,17 @@ describe('sync-reconcile active elapsed_ms rebasing', () => {
           is_daily: true,
           played_at_date: '2026-12-01',
           long_words_count: 1,
-        },
-        {
-          // Local ahead at 150/155 (Ällistyttävä); lowered server max_score=150 promotes rank to Täysi kenno
+        }),
+        // Local ahead at 150/155 (Ällistyttävä); lowered server max_score=150 promotes rank to Täysi kenno
+        rec({
           puzzle_number: 43,
           date: '2026-12-02',
           best_rank: 'Ällistyttävä',
           best_score: 150,
           max_score: 155,
           words_found: 30,
-          hints_used: 0,
           elapsed_ms: 10000,
-        },
+        }),
       ],
     };
     saveToStorage(STATS_STORAGE_KEY, localStats);
@@ -178,32 +295,16 @@ describe('sync-reconcile active elapsed_ms rebasing', () => {
       stats: {
         version: 1 as const,
         records: [
-          {
-            puzzle_number: 42,
-            date: '2026-12-01',
-            best_rank: 'Täysi kenno',
-            best_score: 150,
-            max_score: 150,
-            words_found: 30,
-            hints_used: 0,
-            elapsed_ms: 12000,
-            longest_word: 'kansallinen',
-            pangrams_found: 1,
-            best_no_hint_score: 150,
-            is_daily: true,
-            played_at_date: '2026-12-01',
-            long_words_count: 1,
-          },
-          {
+          { ...localStats.records[0]!, max_score: 150 },
+          rec({
             puzzle_number: 43,
             date: '2026-12-02',
             best_rank: 'Ällistyttävä',
             best_score: 140,
             max_score: 150,
             words_found: 28,
-            hints_used: 0,
             elapsed_ms: 10000,
-          },
+          }),
         ],
       },
       puzzle_states: [],
@@ -238,53 +339,24 @@ describe('sync-reconcile active elapsed_ms rebasing', () => {
     saveToStorage<PlayerStats>(STATS_STORAGE_KEY, {
       version: 1,
       records: [
-        {
+        rec({
           puzzle_number: 51,
           date: '2026-12-05',
           best_rank: 'Ällistyttävä',
           best_score: 70,
-          max_score: 100,
           words_found: 10,
-          hints_used: 0,
-          elapsed_ms: 4000,
-        },
-        {
-          puzzle_number: 52,
-          date: '2026-12-06',
-          best_rank: 'Hyvä alku',
-          best_score: 10,
-          max_score: 100,
-          words_found: 2,
-          hints_used: 0,
-          elapsed_ms: 4000,
-        },
+        }),
+        rec({ puzzle_number: 52, date: '2026-12-06' }),
       ],
     });
 
+    const words15 = Array.from({ length: 15 }, (_, i) => `sana${i}`);
     const changed = pullAndMergeData(
       {
         stats: { version: 1, records: [] },
         puzzle_states: [
-          {
-            puzzle_number: 51,
-            found_words: Array.from({ length: 15 }, (_, i) => `sana${i}`),
-            score: 100,
-            hints_unlocked: [],
-            started_at: 1000,
-            total_paused_ms: 0,
-            score_before_hints: null,
-            revealed: false,
-          },
-          {
-            puzzle_number: 52,
-            found_words: Array.from({ length: 15 }, (_, i) => `sana${i}`),
-            score: 100,
-            hints_unlocked: [],
-            started_at: 1000,
-            total_paused_ms: 0,
-            score_before_hints: null,
-            revealed: true,
-          },
+          pState({ puzzle_number: 51, found_words: words15, score: 100, revealed: false }),
+          pState({ puzzle_number: 52, found_words: words15, score: 100, revealed: true }),
         ],
       },
       vi.fn(),
@@ -381,15 +453,13 @@ describe('sync-reconcile active elapsed_ms rebasing', () => {
         total_puzzles: 1,
       };
 
-      // Pin lastActiveAt === fixedNow so closedIdleGap === 0, proving score !== saved.score alone persists
+      // Canonical elapsedMs already set, proving score !== saved.score alone triggers persistence
       saveToStorage<PersistedPuzzleState>(puzzleStateKey(77), {
         foundWords: words,
         score: 18,
         hintsUnlocked: [],
-        startedAt: fixedNow - 5000,
-        totalPausedMs: 0,
+        elapsedMs: 5000,
         scoreBeforeHints: null,
-        lastActiveAt: fixedNow,
       });
 
       await useGameStore.getState().loadPuzzle(puzzle);
@@ -398,7 +468,7 @@ describe('sync-reconcile active elapsed_ms rebasing', () => {
       expect(useGameStore.getState().rank()).toBe('Täysi kenno');
       const healed = loadFromStorage<PersistedPuzzleState>(puzzleStateKey(77));
       expect(healed?.score).toBe(26);
-      expect(healed?.totalPausedMs).toBe(0);
+      expect(healed?.elapsedMs).toBe(5000);
     } finally {
       vi.useRealTimers();
     }

@@ -64,7 +64,6 @@ export function SettingsModal({
   const [isOnline, setIsOnline] = useState<boolean>(() =>
     typeof navigator !== 'undefined' ? navigator.onLine : true,
   );
-  const [licensesOpen, setLicensesOpen] = useState(false);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -79,7 +78,11 @@ export function SettingsModal({
     };
   }, []);
 
-  const cloudActive = isLoggedIn && isOnline;
+  const cloudStatus: 'offline' | 'ready' | 'active' = !isOnline
+    ? 'offline'
+    : isLoggedIn
+      ? 'active'
+      : 'ready';
 
   useEffect(() => {
     if (!show) return;
@@ -169,25 +172,37 @@ export function SettingsModal({
               <div className="space-y-1">
                 <div className="flex items-center gap-2">
                   <div className="w-4 h-4 flex items-center justify-center shrink-0">
-                    {cloudActive ? (
+                    {cloudStatus === 'active' ? (
                       <span className="flex h-2 w-2 relative">
                         <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
                         <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
                       </span>
-                    ) : (
+                    ) : cloudStatus === 'offline' ? (
                       <span className="relative inline-flex rounded-full h-2 w-2 bg-amber-500" />
+                    ) : (
+                      <span
+                        className="relative inline-flex rounded-full h-2 w-2"
+                        style={{ backgroundColor: 'var(--color-text-tertiary)' }}
+                      />
                     )}
                   </div>
                   <span
                     className={
-                      cloudActive
+                      cloudStatus === 'active'
                         ? 'text-[11px] font-semibold text-emerald-600 dark:text-emerald-400'
-                        : 'text-[11px] font-semibold text-amber-600 dark:text-amber-400'
+                        : cloudStatus === 'offline'
+                          ? 'text-[11px] font-semibold text-amber-600 dark:text-amber-400'
+                          : 'text-[11px] font-semibold'
+                    }
+                    style={
+                      cloudStatus === 'ready' ? { color: 'var(--color-text-secondary)' } : undefined
                     }
                   >
-                    {cloudActive
+                    {cloudStatus === 'active'
                       ? 'Pilvitallennus aktiivinen'
-                      : 'Tallennettu tälle laitteelle (ei yhteyttä)'}
+                      : cloudStatus === 'offline'
+                        ? 'Ei yhteyttä — tallennettu tälle laitteelle'
+                        : 'Pilvitallennus valmiina'}
                   </span>
                 </div>
                 <div
@@ -287,19 +302,15 @@ export function SettingsModal({
         >
           <PrivacySection />
 
-          <div
-            className="rounded-lg border"
+          <details
+            className="group rounded-lg border"
             style={{
               backgroundColor: 'var(--color-bg-primary)',
               borderColor: 'var(--color-border)',
             }}
           >
-            <button
-              type="button"
-              aria-expanded={licensesOpen}
-              aria-controls="settings-licenses-panel"
-              onClick={() => setLicensesOpen((v) => !v)}
-              className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg bg-transparent border-none cursor-pointer text-left focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
+            <summary
+              className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg cursor-pointer text-left list-none [&::-webkit-details-marker]:hidden focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
               style={{ color: 'var(--color-text-primary)' }}
             >
               <span className="flex items-center gap-2 min-w-0">
@@ -313,62 +324,56 @@ export function SettingsModal({
               <ChevronDownIcon
                 size={14}
                 strokeWidth={2.5}
-                className="shrink-0"
-                style={{
-                  color: 'var(--color-text-tertiary)',
-                  transform: licensesOpen ? 'rotate(180deg)' : 'rotate(0deg)',
-                  transition: 'transform 0.15s ease',
-                }}
+                className="shrink-0 transition-transform duration-150 group-open:rotate-180"
+                style={{ color: 'var(--color-text-tertiary)' }}
               />
-            </button>
+            </summary>
 
-            {licensesOpen && (
-              <div
-                id="settings-licenses-panel"
-                className="px-3 pb-2.5 pt-2 space-y-2 border-t"
-                style={{ borderColor: 'var(--color-border)' }}
-              >
-                <p className="text-[10px] m-0" style={{ color: 'var(--color-text-secondary)' }}>
-                  Sanakenno käyttää seuraavia avoimen lähdekoodin kirjastoja ja aineistoja:
-                </p>
-                <div className="space-y-1">
-                  {OPEN_LICENSES.map((entry) => (
-                    <div
-                      key={entry.name}
-                      className="flex items-center justify-between gap-4 py-1.5 border-b last:border-b-0"
-                      style={{
-                        borderColor: 'color-mix(in srgb, var(--color-border) 40%, transparent)',
-                      }}
-                    >
-                      <div className="min-w-0 flex-1 flex items-baseline gap-1.5">
-                        <a
-                          href={entry.url}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="font-semibold text-[10.5px] truncate hover:underline"
-                          style={{ color: 'var(--color-text-primary)' }}
-                        >
-                          {entry.name}
-                        </a>
-                        <span
-                          className="text-[8.5px] truncate"
-                          style={{ color: 'var(--color-text-tertiary)' }}
-                        >
-                          {entry.copyright}
-                        </span>
-                      </div>
-                      <span
-                        className="font-mono text-[7.5px] font-bold tracking-wide shrink-0 opacity-80"
-                        style={{ color: 'var(--color-accent)' }}
+            <div
+              id="settings-licenses-panel"
+              className="px-3 pb-2.5 pt-2 space-y-2 border-t"
+              style={{ borderColor: 'var(--color-border)' }}
+            >
+              <p className="text-[10px] m-0" style={{ color: 'var(--color-text-secondary)' }}>
+                Sanakenno käyttää seuraavia avoimen lähdekoodin kirjastoja ja aineistoja:
+              </p>
+              <div className="space-y-1">
+                {OPEN_LICENSES.map((entry) => (
+                  <div
+                    key={entry.name}
+                    className="flex items-center justify-between gap-4 py-1.5 border-b last:border-b-0"
+                    style={{
+                      borderColor: 'color-mix(in srgb, var(--color-border) 40%, transparent)',
+                    }}
+                  >
+                    <div className="min-w-0 flex-1 flex items-baseline gap-1.5">
+                      <a
+                        href={entry.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="font-semibold text-[10.5px] truncate hover:underline"
+                        style={{ color: 'var(--color-text-primary)' }}
                       >
-                        {entry.license}
+                        {entry.name}
+                      </a>
+                      <span
+                        className="text-[8.5px] truncate"
+                        style={{ color: 'var(--color-text-tertiary)' }}
+                      >
+                        {entry.copyright}
                       </span>
                     </div>
-                  ))}
-                </div>
+                    <span
+                      className="font-mono text-[7.5px] font-bold tracking-wide shrink-0 opacity-80"
+                      style={{ color: 'var(--color-accent)' }}
+                    >
+                      {entry.license}
+                    </span>
+                  </div>
+                ))}
               </div>
-            )}
-          </div>
+            </div>
+          </details>
 
           <button
             type="button"

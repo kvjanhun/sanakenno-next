@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import type { ArchiveEntry, PlayerStats } from '@sanakenno/shared';
 import { ChevronLeftIcon, ChevronRightIcon } from '../gameplay/icons.js';
+import { useAuthStore } from '../player-sync/useAuthStore.js';
 import {
   formatFinnishMonth,
   getArchivePlayStatus,
@@ -49,10 +50,11 @@ export function ArchiveCalendar({
     return map;
   }, [entries]);
 
-  const playerStats = useMemo(
-    () => (propPlayerStats !== undefined ? propPlayerStats : loadArchivePlayerStats()),
-    [propPlayerStats, entries, yearMonth],
-  );
+  const syncRevision = useAuthStore((s) => s.syncRevision);
+  const playerStats = useMemo(() => {
+    if (syncRevision < 0) return null;
+    return propPlayerStats !== undefined ? propPlayerStats : loadArchivePlayerStats();
+  }, [propPlayerStats, syncRevision]);
 
   const { daysInMonth, leadingEmptyCount, trailingEmptyCount } = useMemo(() => {
     const count = new Date(yearMonth.year, yearMonth.monthIndex + 1, 0).getDate();

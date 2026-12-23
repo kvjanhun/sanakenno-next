@@ -16,6 +16,7 @@ import {
 } from '../../packages/web/src/features/gameplay/storage.js';
 import { useGameStore } from '../../packages/web/src/features/gameplay/useGameStore.js';
 import { useUiStore } from '../../packages/web/src/features/gameplay/useUiStore.js';
+import { useAuthStore } from '../../packages/web/src/features/player-sync/useAuthStore.js';
 
 async function buildSamplePuzzle(slot = 7): Promise<PuzzleResponse> {
   const words = ['kana', 'kala', 'lakana', 'kansallinen'];
@@ -404,7 +405,7 @@ describe('Gameplay hybrid stores (useGameStore + useUiStore + storage)', () => {
     expect(useUiStore.getState().hintsHidden).toBe(true);
   });
 
-  it('reloads in-memory game state immediately on sanakenno:sync-reload event', async () => {
+  it('reloads in-memory game state immediately when useAuthStore syncRevision increments', async () => {
     const puzzle = await buildSamplePuzzle(50);
     await useGameStore.getState().loadPuzzle(puzzle);
 
@@ -416,13 +417,11 @@ describe('Gameplay hybrid stores (useGameStore + useUiStore + storage)', () => {
       foundWords: ['kana', 'kala'],
       score: 2,
       hintsUnlocked: [],
-      startedAt: 1000,
-      totalPausedMs: 0,
+      elapsedMs: 5000,
       scoreBeforeHints: 2,
     });
 
-    // Fire sync-reload event
-    window.dispatchEvent(new CustomEvent('sanakenno:sync-reload'));
+    useAuthStore.getState().bumpSyncRevision();
 
     // Wait a tick for async loadState
     await new Promise((r) => setTimeout(r, 20));
@@ -433,14 +432,14 @@ describe('Gameplay hybrid stores (useGameStore + useUiStore + storage)', () => {
 
     // Simulate reset clearing storage
     window.localStorage.removeItem(puzzleStateKey(50));
-    window.dispatchEvent(new CustomEvent('sanakenno:sync-reload'));
+    useAuthStore.getState().bumpSyncRevision();
     await new Promise((r) => setTimeout(r, 20));
 
     expect(useGameStore.getState().foundWords.size).toBe(0);
     expect(useGameStore.getState().score).toBe(0);
   });
 
-  it('folds closed-tab idle gap since lastActiveAt into totalPausedMs on loadState', async () => {
+  it('migrates legacy startedAt/lastActiveAt state into monotonic elapsedMs without wall-clock inflation on loadState', async () => {
     const now = Date.now();
     const fourHoursMs = 4 * 60 * 60 * 1000;
     const activePlayMs = 90_000;
@@ -461,10 +460,11 @@ describe('Gameplay hybrid stores (useGameStore + useUiStore + storage)', () => {
     await useGameStore.getState().loadPuzzle(puzzle);
 
     const state = useGameStore.getState();
-    const effectiveElapsedMs = Date.now() - state.startedAt - state.totalPausedMs;
-    expect(state.totalPausedMs).toBeGreaterThanOrEqual(fourHoursMs - 1000);
-    expect(effectiveElapsedMs).toBeLessThan(activePlayMs + 5000);
-    expect(effectiveElapsedMs).toBeGreaterThanOrEqual(activePlayMs - 1000);
+    expect(state.elapsedMs).toBe(activePlayMs);
+    const migrated = loadFromStorage<PersistedPuzzleState>(puzzleStateKey(61));
+    expect(migrated?.elapsedMs).toBe(activePlayMs);
+    expect(migrated?.startedAt).toBeUndefined();
+    expect(migrated?.lastActiveAt).toBeUndefined();
   });
 
   it('caps addLetter at MAX_WORD_LENGTH (32) and resets word + rejection on clearWord()', async () => {

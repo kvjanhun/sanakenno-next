@@ -106,6 +106,12 @@ export function resetInFlightPlayerInit(): void {
   inFlightInitPromise = null;
 }
 
+export interface CreatePlayerIdentityOptions {
+  pushPendingPreferences?: boolean;
+  /** Slots already queued for an immediate `POST /api/player/sync/progress` push right after init. */
+  pendingSlots?: ReadonlySet<number>;
+}
+
 /**
  * Lazily establish a player identity on the server, deduplicated across concurrent callers.
  * Recovers via `storedPlayerKey` before minting a new player so transient offline/5xx failures
@@ -114,7 +120,7 @@ export function resetInFlightPlayerInit(): void {
 export async function createOrGetPlayerIdentity(
   onRecovered: (identity: PlayerSessionIdentity, changed?: boolean) => void,
   onPushPreferences: () => void = () => undefined,
-  options: { pushPendingPreferences?: boolean } = {},
+  options: CreatePlayerIdentityOptions = {},
 ): Promise<PlayerSessionIdentity | null> {
   if (inFlightInitPromise) {
     return inFlightInitPromise;
@@ -126,6 +132,7 @@ export async function createOrGetPlayerIdentity(
   }
 
   const shouldPushPreferences = options.pushPendingPreferences !== false;
+  const pendingSlots = options.pendingSlots;
 
   inFlightInitPromise = (async () => {
     const storedPlayerKey = loadStoredToken(PLAYER_KEY_STORAGE_KEY);
@@ -148,7 +155,10 @@ export async function createOrGetPlayerIdentity(
 
     let activeToken = token;
     const local = gatherLocalData();
-    if (local.stats.records.length > 0 || local.puzzle_states.length > 0) {
+    const hasUncoveredLocalProgress =
+      local.stats.records.some((r) => !pendingSlots?.has(r.puzzle_number)) ||
+      local.puzzle_states.some((s) => !pendingSlots?.has(s.puzzle_number));
+    if (hasUncoveredLocalProgress) {
       const res = await postPlayerTransferUse(
         {
           token: player_key,

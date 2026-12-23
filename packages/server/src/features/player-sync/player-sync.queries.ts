@@ -173,7 +173,11 @@ export async function upsertCanonicalPuzzleProgress(
   playerId: number,
   payload: SyncProgressPayload,
   preloadedPuzzle?: SyncPuzzleData | null,
-): Promise<CanonicalPuzzleState> {
+): Promise<{
+  canonical: CanonicalPuzzleState;
+  state: SyncPuzzleState;
+  statsRecord: StatsRecord | null;
+}> {
   const puzzle =
     preloadedPuzzle !== undefined
       ? preloadedPuzzle
@@ -198,15 +202,7 @@ export async function upsertCanonicalPuzzleProgress(
     maxScore = meta ? meta.maxScore : Math.max(existing?.max_score ?? 0, payload.max_score);
     isDaily = resolveCanonicalIsDaily(existing, payload, mergedState.found_words.length > 0);
     playedAtDate = payload.played_at_date ?? playedAtDate;
-    if (typeof payload.elapsed_ms === 'number') {
-      elapsedMs = Math.max(elapsedMs, payload.elapsed_ms);
-    } else if (!existing && mergedState.started_at > 0) {
-      const activeElapsed = Math.max(
-        0,
-        Date.now() - mergedState.started_at - mergedState.total_paused_ms,
-      );
-      elapsedMs = Math.max(elapsedMs, activeElapsed);
-    }
+    elapsedMs = Math.max(elapsedMs, payload.elapsed_ms ?? 0);
   }
 
   const canonical: CanonicalPuzzleState = {
@@ -265,7 +261,26 @@ export async function upsertCanonicalPuzzleProgress(
       .execute();
   }
 
-  return canonical;
+  const effectiveMeta =
+    meta && meta.maxScore > 0
+      ? meta
+      : meta
+        ? { ...meta, maxScore: Math.max(canonical.max_score ?? 0, canonical.score) }
+        : null;
+  const statsRecord = deriveStatsRecordFromState(canonical, effectiveMeta);
+  const state: SyncPuzzleState = {
+    puzzle_number: canonical.puzzle_number,
+    found_words: canonical.found_words,
+    score: canonical.score,
+    hints_unlocked: canonical.hints_unlocked,
+    started_at: canonical.started_at,
+    total_paused_ms: canonical.total_paused_ms,
+    score_before_hints: canonical.score_before_hints,
+    revealed: canonical.revealed,
+    elapsed_ms: canonical.elapsed_ms ?? 0,
+  };
+
+  return { canonical, state, statsRecord };
 }
 
 /**
@@ -308,7 +323,7 @@ export async function fetchPlayerData(
       chunks.map((slotChunk) =>
         db
           .selectFrom('puzzles')
-          .select(['slot', 'letters', 'center', 'max_score'])
+          .select(['slot', 'letters', 'center', 'max_score', 'word_count', 'pangram_count'])
           .where('slot', 'in', slotChunk)
           .execute(),
       ),
@@ -325,6 +340,8 @@ export async function fetchPlayerData(
         metaBySlot.set(Number(row.slot), {
           allLetters,
           maxScore: Number(row.max_score ?? 0),
+          wordCount: row.word_count !== null ? Number(row.word_count) : undefined,
+          pangramCount: row.pangram_count !== null ? Number(row.pangram_count) : undefined,
         });
       }
     }
@@ -364,7 +381,7 @@ export async function fetchPlayerData(
         ? puzzleMeta
         : puzzleMeta
           ? {
-              allLetters: puzzleMeta.allLetters,
+              ...puzzleMeta,
               maxScore: Math.max(canonical.max_score ?? 0, canonical.score),
             }
           : null;
@@ -384,6 +401,7 @@ export async function fetchPlayerData(
         total_paused_ms: canonical.total_paused_ms,
         score_before_hints: canonical.score_before_hints,
         revealed,
+        elapsed_ms: canonical.elapsed_ms ?? 0,
       });
     }
   }

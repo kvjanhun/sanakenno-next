@@ -41,15 +41,20 @@ export function StatsModal({
   const [activeTab, setActiveTab] = useState<'summary' | 'achievements'>('summary');
   const storeShareCopied = useUiStore((s) => s.shareCopied);
   const hasPuzzle = useGameStore((s) => s.puzzle !== null);
+  const syncRevision = useAuthStore((s) => s.syncRevision);
   const shareCopied = propShareCopied !== undefined ? propShareCopied : storeShareCopied;
 
   useEffect(() => {
     if (show) {
       void useAuthStore.getState().flushPendingSync();
-      const loaded = loadFromStorage<PlayerStats>(STATS_STORAGE_KEY);
-      setStats(loaded ?? emptyStats());
     }
   }, [show]);
+
+  useEffect(() => {
+    if (!show || syncRevision < 0) return;
+    const loaded = loadFromStorage<PlayerStats>(STATS_STORAGE_KEY);
+    setStats(loaded ?? emptyStats());
+  }, [show, syncRevision]);
 
   const { records } = stats;
   const { current: currentStreak, best: bestStreak } = computeStreak(records);

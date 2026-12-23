@@ -33,12 +33,54 @@ export interface PersistedPuzzleState {
   foundWords: string[];
   score: number;
   hintsUnlocked: string[];
-  startedAt: number;
-  totalPausedMs: number;
+  /** Monotonic active visible/focused play time in milliseconds. */
+  elapsedMs?: number;
   /** Score at the moment the first hint was unlocked; null if no hints used. */
   scoreBeforeHints: number | null;
-  /** Last timestamp (ms) when this session was actively playing, used to exclude closed-tab idle gaps. */
+  /** Legacy fields retained solely as optional migration inputs for older localStorage entries. */
+  startedAt?: number;
+  totalPausedMs?: number;
   lastActiveAt?: number;
+}
+
+/**
+ * Resolve monotonic active elapsedMs from a persisted puzzle state.
+ * Migrates legacy `startedAt`/`totalPausedMs`/`lastActiveAt` entries safely without
+ * ever inflating from raw `Date.now() - startedAt`.
+ */
+export function resolvePersistedElapsedMs(
+  saved: PersistedPuzzleState,
+  existingStatsElapsedMs = 0,
+): number {
+  const safeStatsElapsed =
+    Number.isFinite(existingStatsElapsedMs) && existingStatsElapsedMs > 0
+      ? Math.floor(existingStatsElapsedMs)
+      : 0;
+  if (
+    typeof saved.elapsedMs === 'number' &&
+    Number.isFinite(saved.elapsedMs) &&
+    saved.elapsedMs >= 0
+  ) {
+    return Math.max(Math.floor(saved.elapsedMs), safeStatsElapsed);
+  }
+  const startedAt =
+    typeof saved.startedAt === 'number' && Number.isFinite(saved.startedAt) && saved.startedAt > 0
+      ? saved.startedAt
+      : 0;
+  const totalPausedMs =
+    typeof saved.totalPausedMs === 'number' &&
+    Number.isFinite(saved.totalPausedMs) &&
+    saved.totalPausedMs >= 0
+      ? saved.totalPausedMs
+      : 0;
+  const legacyElapsed =
+    typeof saved.lastActiveAt === 'number' &&
+    Number.isFinite(saved.lastActiveAt) &&
+    saved.lastActiveAt > 0 &&
+    startedAt > 0
+      ? Math.max(0, Math.floor(saved.lastActiveAt - startedAt - totalPausedMs))
+      : 0;
+  return Math.max(safeStatsElapsed, legacyElapsed);
 }
 
 /** Build the localStorage key for a puzzle slot (`sanakenno_state_<slot>`). */

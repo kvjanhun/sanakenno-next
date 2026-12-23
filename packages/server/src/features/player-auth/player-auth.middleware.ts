@@ -160,7 +160,15 @@ export function transferTicketRateLimit(c: Context, next: Next) {
   return next();
 }
 
-export function checkEmailRateLimit(
+function hashEmailKey(email: string): string {
+  return createHash('sha256').update(email.toLowerCase()).digest('hex');
+}
+
+/**
+ * Read-only check verifying whether an email is currently blocked by cooldown or daily cap.
+ * Call `recordEmailRateLimit` only after delivery succeeds.
+ */
+export function isEmailRateLimited(
   email: string,
   now = Date.now(),
 ): {
@@ -172,7 +180,7 @@ export function checkEmailRateLimit(
     pruneEmailRateLimitMap(now, today);
   }
 
-  const key = createHash('sha256').update(email.toLowerCase()).digest('hex');
+  const key = hashEmailKey(email);
   const entry = emailRateLimitMap.get(key);
 
   if (entry) {
@@ -190,26 +198,53 @@ export function checkEmailRateLimit(
         error: 'Päivittäinen rajoitus täynnä, yritä huomenna',
       };
     }
+  }
+  return { allowed: true };
+}
+
+/**
+ * Commit a successful email send to the cooldown and daily rate-limit map.
+ */
+export function recordEmailRateLimit(email: string, now = Date.now()): void {
+  const today = getHelsinkiDateString(new Date(now));
+  const key = hashEmailKey(email);
+  const entry = emailRateLimitMap.get(key);
+
+  if (entry) {
+    const count = entry.dailyDate === today ? entry.dailyCount : 0;
     emailRateLimitMap.set(key, {
       lastSentMs: now,
       dailyCount: count + 1,
       dailyDate: today,
     });
-  } else {
+    return;
+  }
+
+  if (emailRateLimitMap.size >= MAX_EMAIL_RATE_ENTRIES) {
+    pruneEmailRateLimitMap(now, today);
     if (emailRateLimitMap.size >= MAX_EMAIL_RATE_ENTRIES) {
-      pruneEmailRateLimitMap(now, today);
-      if (emailRateLimitMap.size >= MAX_EMAIL_RATE_ENTRIES) {
-        const oldestKey = emailRateLimitMap.keys().next().value;
-        if (oldestKey !== undefined) {
-          emailRateLimitMap.delete(oldestKey);
-        }
+      const oldestKey = emailRateLimitMap.keys().next().value;
+      if (oldestKey !== undefined) {
+        emailRateLimitMap.delete(oldestKey);
       }
     }
-    emailRateLimitMap.set(key, {
-      lastSentMs: now,
-      dailyCount: 1,
-      dailyDate: today,
-    });
   }
+  emailRateLimitMap.set(key, {
+    lastSentMs: now,
+    dailyCount: 1,
+    dailyDate: today,
+  });
+}
+
+export function checkEmailRateLimit(
+  email: string,
+  now = Date.now(),
+): {
+  allowed: boolean;
+  error?: string;
+} {
+  const check = isEmailRateLimited(email, now);
+  if (!check.allowed) return check;
+  recordEmailRateLimit(email, now);
   return { allowed: true };
 }

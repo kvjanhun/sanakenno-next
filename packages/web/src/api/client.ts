@@ -11,6 +11,7 @@ import {
   type PlayerStats,
   type SyncPayload,
   type SyncProgressPayload,
+  type SyncProgressResponse,
   type SyncPuzzleState,
   type TransferTicketResponse,
   type TransferUseResponse,
@@ -136,8 +137,11 @@ export async function postPlayerLogout(token: string): Promise<void> {
     .catch(() => undefined);
 }
 
-export async function postSyncProgress(token: string, payload: SyncProgressPayload): Promise<void> {
-  await assertOk(
+export async function postSyncProgress(
+  token: string,
+  payload: SyncProgressPayload,
+): Promise<SyncProgressResponse> {
+  return unwrapJson<SyncProgressResponse>(
     await apiClient.api.player.sync.progress.$post(
       { json: payload },
       {

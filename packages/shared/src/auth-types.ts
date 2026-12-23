@@ -17,6 +17,7 @@ export interface SyncPuzzleState {
   total_paused_ms: number;
   score_before_hints: number | null;
   revealed?: boolean;
+  elapsed_ms?: number;
 }
 
 /** Combined gameplay progress snapshot pushed by web after an accepted word. */

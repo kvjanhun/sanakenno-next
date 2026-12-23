@@ -15,8 +15,9 @@ import {
   preloadBulkPuzzleMeta,
 } from '../player-sync/player-sync.queries.js';
 import {
-  checkEmailRateLimit,
   initPlayerRateLimit,
+  isEmailRateLimited,
+  recordEmailRateLimit,
   requirePlayerAuth,
   resetEmailRateLimit,
   resetInitPlayerRateLimit,
@@ -100,7 +101,7 @@ async function handleTransferEmail(
     }
   }
 
-  const { allowed, error } = checkEmailRateLimit(email);
+  const { allowed, error } = isEmailRateLimited(email);
   if (!allowed) {
     return c.json({ error: error ?? 'Liian monta yritystä' }, 429);
   }
@@ -110,7 +111,9 @@ async function handleTransferEmail(
   );
 
   const baseUrl = process.env.BASE_URL || 'https://sanakenno.fi';
-  await sendTransferLink(email, ticket.ticket, baseUrl).catch((err: unknown) => {
+  try {
+    await sendTransferLink(email, ticket.ticket, baseUrl);
+  } catch (err: unknown) {
     console.error(
       JSON.stringify({
         level: 'error',
@@ -118,8 +121,13 @@ async function handleTransferEmail(
         error: err instanceof Error ? err.message : String(err),
       }),
     );
-  });
+    return c.json(
+      { error: 'Sähköpostin lähetys epäonnistui. Yritä hetken kuluttua uudelleen.' },
+      502,
+    );
+  }
 
+  recordEmailRateLimit(email);
   return c.json({ status: 'ok' }, 200);
 }
 

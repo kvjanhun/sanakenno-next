@@ -1,5 +1,14 @@
 [
   {
+    "version": "2026.12.9",
+    "date": "2026-12-23",
+    "changes": [
+      "Parannettu synkronointia PWA-tilassa",
+      "Korjauksia laiteyhdistämiseen ja sähköpostilinkkiin",
+      "Korjauksia peliajan laskentaan ja pisteiden yhdistämiseen"
+    ]
+  },
+  {
     "version": "2026.12.8",
     "date": "2026-12-23",
     "changes": [

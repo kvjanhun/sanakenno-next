@@ -31,7 +31,7 @@ export function isValidIsoCalendarDate(dateStr: string): boolean {
   return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
 }
 
-function toPuzzleResponse(data: FullPuzzleData): PuzzleResponse {
+function toPuzzleResponse(data: FullPuzzleData, date?: string): PuzzleResponse {
   return PuzzleResponseSchema.parse({
     center: data.center,
     letters: data.letters,
@@ -41,6 +41,7 @@ function toPuzzleResponse(data: FullPuzzleData): PuzzleResponse {
     puzzle_number: data.slot,
     display_number: data.display_number,
     total_puzzles: data.total_puzzles,
+    ...(date ? { date } : {}),
   });
 }
 
@@ -90,7 +91,7 @@ export function createPuzzleRoutes(db: Kysely<Database>) {
           return c.json({ error: 'Puzzle not found' }, 404);
         }
 
-        return c.json(toPuzzleResponse(data), 200);
+        return c.json(toPuzzleResponse(data, targetDate), 200);
       },
     )
     .get('/:number', async (c) => {
@@ -117,7 +118,7 @@ export function createPuzzleRoutes(db: Kysely<Database>) {
         return c.json({ error: 'Puzzle not found' }, 404);
       }
 
-      return c.json(toPuzzleResponse(data), 200);
+      return c.json(toPuzzleResponse(data, airDateIfReached ?? undefined), 200);
     })
     .get('/:number/words', async (c) => {
       const rawNumber = c.req.param('number');

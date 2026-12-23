@@ -276,10 +276,12 @@ describe('Theme & Palette Stores, Midnight Rollover, and Settings/Stats/Rules Mo
     });
     expect(screen.getByText(/Seuraava kenno:/).closest('[data-modal-header]')).not.toBeNull();
 
-    const licensesTrigger = screen.getByRole('button', { name: 'Lisenssit' });
-    expect(screen.queryByText(/Sanakenno käyttää seuraavia/)).not.toBeInTheDocument();
+    const licensesSummary = screen.getByText('Lisenssit').closest('summary')!;
+    const licensesDetails = licensesSummary.closest('details')!;
+    expect(licensesDetails.open).toBe(false);
 
-    fireEvent.click(licensesTrigger);
+    fireEvent.click(licensesSummary);
+    expect(licensesDetails.open).toBe(true);
     expect(
       screen.getByText('Sanakenno käyttää seuraavia avoimen lähdekoodin kirjastoja ja aineistoja:'),
     ).toBeInTheDocument();

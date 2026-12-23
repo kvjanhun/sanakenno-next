@@ -58,7 +58,9 @@ describe('Spec 38: Hint Activation Sync, Stats & Gameplay State Integrity', () =
   });
 
   it('unlocks first hint with 0 words found: syncs & flushes immediately without creating a 0-word StatsRecord, and includes state in gatherLocalData', async () => {
-    const postSpy = vi.spyOn(clientModule, 'postSyncProgress').mockResolvedValue();
+    const postSpy = vi
+      .spyOn(clientModule, 'postSyncProgress')
+      .mockResolvedValue({ status: 'synced' });
     saveToStorage(AUTH_TOKEN_STORAGE_KEY, 'token-123');
 
     const puzzle = await buildMockPuzzle(10);
@@ -112,7 +114,9 @@ describe('Spec 38: Hint Activation Sync, Stats & Gameplay State Integrity', () =
 
   it('coalesces second and third hint unlocks via debounce and updates local stats when words were already found', async () => {
     vi.useFakeTimers();
-    const postSpy = vi.spyOn(clientModule, 'postSyncProgress').mockResolvedValue();
+    const postSpy = vi
+      .spyOn(clientModule, 'postSyncProgress')
+      .mockResolvedValue({ status: 'synced' });
     vi.spyOn(clientModule, 'postWordFind').mockImplementation(() => {});
     vi.spyOn(clientModule, 'postAchievement').mockImplementation(() => {});
     saveToStorage(AUTH_TOKEN_STORAGE_KEY, 'token-123');
@@ -165,7 +169,7 @@ describe('Spec 38: Hint Activation Sync, Stats & Gameplay State Integrity', () =
   it('guards submitWord against rapid double-Enter and mid-hash puzzle switches', async () => {
     const wordFindSpy = vi.spyOn(clientModule, 'postWordFind').mockImplementation(() => {});
     vi.spyOn(clientModule, 'postAchievement').mockImplementation(() => {});
-    vi.spyOn(clientModule, 'postSyncProgress').mockResolvedValue();
+    vi.spyOn(clientModule, 'postSyncProgress').mockResolvedValue({ status: 'synced' });
 
     const puzzleA = await buildMockPuzzle(20, '2026-11-21', ['kana']);
     const puzzleB = await buildMockPuzzle(21, '2026-11-20', ['sana']);

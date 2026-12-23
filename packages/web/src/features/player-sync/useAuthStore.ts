@@ -1,8 +1,7 @@
 import { create } from 'zustand';
 import {
-  getHelsinkiDateString,
-  type PlayerStats,
   type SyncProgressPayload,
+  type SyncProgressResponse,
   type TransferTicketResponse,
 } from '@sanakenno/shared';
 import {
@@ -16,15 +15,11 @@ import {
   postSyncPreferences,
   postSyncProgress,
 } from '../../api/client.js';
-import { filterVisibleHintIds } from '../gameplay/hints.js';
 import {
   getRawStorage,
-  loadFromStorage,
   loadStoredToken,
-  readSavedPuzzleState,
   removeFromStorage,
   saveToStorage,
-  STATS_STORAGE_KEY,
 } from '../gameplay/storage.js';
 import { registerPreferenceSyncCallback } from '../theme/preference-sync.js';
 import {
@@ -34,11 +29,14 @@ import {
   hasLocalProgress,
   persistLinkedFlag,
   recoverSessionWithPlayerKey,
+  type CreatePlayerIdentityOptions,
 } from './player-init.js';
 import {
+  applySyncedProgressResponse,
   AUTH_TOKEN_STORAGE_KEY,
   buildLocalPreferences,
-  clearLocalHintNudgeState,
+  buildRevealedSyncPayload,
+  clearAllLocalProgress,
   gatherLocalData,
   LINKED_STATE_STORAGE_KEY,
   PLAYER_KEY_STORAGE_KEY,
@@ -54,19 +52,20 @@ export interface AuthState {
   sessionCount: number;
   isLoading: boolean;
   error: string | null;
+  syncRevision: number;
 
+  bumpSyncRevision: () => void;
   initialize: () => Promise<void>;
-  initPlayer: (options?: { pushPendingPreferences?: boolean }) => Promise<void>;
-  ensurePlayerInitialized: (options?: {
-    pushPendingPreferences?: boolean;
-  }) => Promise<string | null>;
+  pullAndMerge: () => Promise<boolean>;
+  initPlayer: (options?: CreatePlayerIdentityOptions) => Promise<void>;
+  ensurePlayerInitialized: (options?: CreatePlayerIdentityOptions) => Promise<string | null>;
   refreshSessionCount: () => Promise<void>;
   revealShareOptions: () => void;
   sendTransferEmail: (email: string) => Promise<void>;
   useTransfer: (token: string) => Promise<void>;
   rotatePlayerKey: () => Promise<void>;
   logout: (options?: { clearLocalProgress?: boolean }) => Promise<void>;
-  syncProgress: (payload: SyncProgressPayload) => Promise<void>;
+  syncProgress: (payload: SyncProgressPayload) => Promise<SyncProgressResponse | undefined>;
   syncProgressDebounced: (payload: SyncProgressPayload) => void;
   syncRevealedPuzzle: (puzzleNumber: number) => Promise<void>;
   flushPendingSync: () => Promise<void>;
@@ -89,12 +88,36 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   sessionCount: 1,
   isLoading: false,
   error: null,
+  syncRevision: 0,
 
   clearError: () => set({ error: null }),
+  bumpSyncRevision: () => set((s) => ({ syncRevision: s.syncRevision + 1 })),
 
   revealShareOptions: () => {
     saveToStorage(LINKED_STATE_STORAGE_KEY, 'true');
     set({ isLinked: true });
+  },
+
+  pullAndMerge: async () => {
+    const token = loadStoredToken(AUTH_TOKEN_STORAGE_KEY);
+    if (!token) return false;
+    const syncData = await fetchPlayerSync(token);
+    if (!syncData) return false;
+
+    const localBefore = gatherLocalData();
+    const changed = pullAndMergeData(syncData, () => void get().syncPreferences());
+    if (changed) {
+      get().bumpSyncRevision();
+    }
+    const { done } = pushLocalDataAheadOfServer(localBefore, syncData, {
+      syncProgress: (payload) =>
+        get()
+          .syncProgress(payload)
+          .catch(() => undefined),
+      onApplied: () => get().bumpSyncRevision(),
+    });
+    const appliedFromPush = await done;
+    return changed || appliedFromPush;
   },
 
   initialize: async () => {
@@ -117,8 +140,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
           isLinked: result.identity.isLinked,
           isLoading: false,
         });
-        if (result.changed && typeof window !== 'undefined') {
-          window.dispatchEvent(new CustomEvent('sanakenno:sync-reload'));
+        if (result.changed) {
+          get().bumpSyncRevision();
         }
         return 'recovered';
       }
@@ -174,21 +197,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       const sessionCount = me.session_count ?? 1;
       const isLinked = persistLinkedFlag(sessionCount);
       set({ isLoggedIn: true, playerId: me.player_id, sessionCount, isLinked, isLoading: false });
-
-      const syncData = await fetchPlayerSync(storedToken);
-      if (syncData) {
-        const localBefore = gatherLocalData();
-        const changed = pullAndMergeData(syncData, () => void get().syncPreferences());
-        pushLocalDataAheadOfServer(localBefore, syncData, {
-          syncProgress: (payload) =>
-            get()
-              .syncProgress(payload)
-              .catch(() => undefined),
-        });
-        if (changed && typeof window !== 'undefined') {
-          window.dispatchEvent(new CustomEvent('sanakenno:sync-reload'));
-        }
-      }
+      await get().pullAndMerge();
     } catch {
       set({ isLoading: false });
     }
@@ -207,8 +216,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
             isLinked: identity.isLinked,
             isLoading: false,
           });
-          if (changed && typeof window !== 'undefined') {
-            window.dispatchEvent(new CustomEvent('sanakenno:sync-reload'));
+          if (changed) {
+            get().bumpSyncRevision();
           }
         },
         () => void get().syncPreferences(),
@@ -303,9 +312,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       });
 
       pullAndMergeData(res, () => void get().syncPreferences());
-      if (typeof window !== 'undefined') {
-        window.dispatchEvent(new CustomEvent('sanakenno:sync-reload'));
-      }
+      get().bumpSyncRevision();
     } catch (err: unknown) {
       set({
         isLoading: false,
@@ -333,6 +340,11 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
 
   logout: async (options?: { clearLocalProgress?: boolean }) => {
+    if (debounceTimer) {
+      clearTimeout(debounceTimer);
+      debounceTimer = null;
+    }
+    pendingSyncQueue.clear();
     const token = loadStoredToken(AUTH_TOKEN_STORAGE_KEY);
     if (token) {
       await postPlayerLogout(token).catch(() => undefined);
@@ -340,24 +352,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     clearStoredAuthCredentials();
 
     if (options?.clearLocalProgress) {
-      removeFromStorage(STATS_STORAGE_KEY);
-      clearLocalHintNudgeState();
-      if (typeof window !== 'undefined') {
-        try {
-          const keysToRemove: string[] = [];
-          for (let i = 0; i < window.localStorage.length; i++) {
-            const key = window.localStorage.key(i);
-            if (key && (key.startsWith('sanakenno_state_') || key.startsWith('revealed_'))) {
-              keysToRemove.push(key);
-            }
-          }
-          for (const key of keysToRemove) {
-            window.localStorage.removeItem(key);
-          }
-        } catch {
-          // ignore quota/storage issues
-        }
-      }
+      clearAllLocalProgress();
     }
 
     set({
@@ -367,16 +362,17 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       sessionCount: 1,
       isLinked: false,
     });
-    if (typeof window !== 'undefined') {
-      window.dispatchEvent(new CustomEvent('sanakenno:sync-reload'));
-    }
+    get().bumpSyncRevision();
   },
 
   syncProgress: async (payload: SyncProgressPayload) => {
     const token =
-      loadStoredToken(AUTH_TOKEN_STORAGE_KEY) ?? (await get().ensurePlayerInitialized());
-    if (!token) return;
-    await postSyncProgress(token, payload);
+      loadStoredToken(AUTH_TOKEN_STORAGE_KEY) ??
+      (await get().ensurePlayerInitialized({
+        pendingSlots: new Set([payload.puzzle_number]),
+      }));
+    if (!token) return undefined;
+    return await postSyncProgress(token, payload);
   },
 
   syncProgressDebounced: (payload: SyncProgressPayload) => {
@@ -389,26 +385,12 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
 
   syncRevealedPuzzle: async (puzzleNumber: number) => {
-    const token = await get().ensurePlayerInitialized();
+    const token = await get().ensurePlayerInitialized({
+      pendingSlots: new Set([puzzleNumber]),
+    });
     if (!token) return;
-    const saved = readSavedPuzzleState(puzzleNumber);
-    const stats = loadFromStorage<PlayerStats>(STATS_STORAGE_KEY);
-    const record = stats?.records.find((r) => r.puzzle_number === puzzleNumber);
-    const hintsUnlocked = filterVisibleHintIds(saved?.hintsUnlocked ?? []);
     try {
-      await get().syncProgress({
-        puzzle_number: puzzleNumber,
-        date: record?.date ?? getHelsinkiDateString(),
-        found_words: saved?.foundWords ?? [],
-        score: saved?.score ?? 0,
-        hints_unlocked: hintsUnlocked,
-        started_at: saved?.startedAt ?? 0,
-        total_paused_ms: saved?.totalPausedMs ?? 0,
-        score_before_hints: hintsUnlocked.length > 0 ? (saved?.scoreBeforeHints ?? null) : null,
-        revealed: true,
-        max_score: record?.max_score ?? 0,
-        elapsed_ms: record?.elapsed_ms,
-      });
+      await get().syncProgress(buildRevealedSyncPayload(puzzleNumber));
     } catch {
       // Offline or transient failure: local revealed_<slot> will sync on next initialize pull/push
     }
@@ -426,23 +408,33 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
     const runFlush = async () => {
       while (pendingSyncQueue.size > 0) {
+        const pendingSlots = new Set(pendingSyncQueue.keys());
         const token =
-          loadStoredToken(AUTH_TOKEN_STORAGE_KEY) ?? (await get().ensurePlayerInitialized());
+          loadStoredToken(AUTH_TOKEN_STORAGE_KEY) ??
+          (await get().ensurePlayerInitialized({ pendingSlots }));
         if (!token) return;
 
         const startVersion = queueVersion;
         const entries = Array.from(pendingSyncQueue.entries());
         let hadFailure = false;
+        let anyApplied = false;
 
         for (const [slot, payload] of entries) {
           try {
-            await postSyncProgress(token, payload);
+            const response = await postSyncProgress(token, payload);
             if (pendingSyncQueue.get(slot) === payload) {
               pendingSyncQueue.delete(slot);
+            }
+            if (response && applySyncedProgressResponse(response)) {
+              anyApplied = true;
             }
           } catch {
             hadFailure = true;
           }
+        }
+
+        if (anyApplied) {
+          get().bumpSyncRevision();
         }
 
         if (hadFailure || queueVersion === startVersion) {

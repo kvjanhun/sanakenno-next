@@ -1,6 +1,6 @@
 # Spec 69: Sync, Pairing, Monotonic Timer & PWA Continuity
 
-Status: approved
+Status: shipped
 Branch: spec/69-sync-pairing-monotonic-timer-and-pwa-continuity
 
 ## 1. Objective

@@ -31,8 +31,7 @@ export interface AcceptedWordContext {
   bestNoHintScore: number;
   validLetters: Set<string>;
   puzzle: PuzzleResponse;
-  startedAt: number;
-  totalPausedMs: number;
+  elapsedMs: number;
   scoreBeforeHints: number | null;
   foundWords: Set<string>;
 }
@@ -43,8 +42,7 @@ export interface HintUnlockedContext {
   score: number;
   visibleHintsUnlocked: string[];
   scoreBeforeHints: number | null;
-  startedAt: number;
-  totalPausedMs: number;
+  elapsedMs: number;
   validLetters: Set<string>;
   wasFirstHint: boolean;
 }
@@ -55,20 +53,16 @@ export function buildSyncPayload(params: {
   foundWords: Iterable<string>;
   score: number;
   visibleHintsUnlocked: string[];
-  startedAt: number;
-  totalPausedMs: number;
   scoreBeforeHints: number | null;
   bestNoHintScore: number;
-  elapsedMs?: number;
+  elapsedMs: number;
 }): { payload: SyncProgressPayload; dateStr: string; isDaily: boolean } {
   const todayHelsinki = getHelsinkiDateString();
   const dateStr = params.viewingPuzzleDate ?? params.puzzle.date ?? todayHelsinki;
   const isDaily =
     params.viewingPuzzleDate === null &&
     (params.puzzle.date ? params.puzzle.date === todayHelsinki : true);
-  const elapsedMs =
-    params.elapsedMs ??
-    (params.startedAt > 0 ? Math.max(0, Date.now() - params.startedAt - params.totalPausedMs) : 0);
+  const elapsedMs = Math.max(0, Math.floor(params.elapsedMs));
 
   return {
     dateStr,
@@ -79,8 +73,8 @@ export function buildSyncPayload(params: {
       found_words: [...params.foundWords],
       score: params.score,
       hints_unlocked: params.visibleHintsUnlocked,
-      started_at: params.startedAt,
-      total_paused_ms: params.totalPausedMs,
+      started_at: 0,
+      total_paused_ms: 0,
       score_before_hints: params.scoreBeforeHints,
       max_score: params.puzzle.max_score,
       best_no_hint_score: params.bestNoHintScore,
@@ -98,8 +92,7 @@ export function handleHintUnlockedEffects(ctx: HintUnlockedContext): void {
     score,
     visibleHintsUnlocked,
     scoreBeforeHints,
-    startedAt,
-    totalPausedMs,
+    elapsedMs,
     validLetters,
     wasFirstHint,
   } = ctx;
@@ -110,16 +103,16 @@ export function handleHintUnlockedEffects(ctx: HintUnlockedContext): void {
 
   const ui = useUiStore.getState();
   const bestNoHintScore = visibleHintsUnlocked.length === 0 ? score : (scoreBeforeHints ?? 0);
+  const safeElapsedMs = Math.max(0, Math.floor(elapsedMs));
   const { payload, dateStr, isDaily } = buildSyncPayload({
     puzzle,
     viewingPuzzleDate: ui.viewingPuzzleDate,
     foundWords,
     score,
     visibleHintsUnlocked,
-    startedAt,
-    totalPausedMs,
     scoreBeforeHints,
     bestNoHintScore,
+    elapsedMs: safeElapsedMs,
   });
 
   if (foundWords.size > 0) {
@@ -132,7 +125,7 @@ export function handleHintUnlockedEffects(ctx: HintUnlockedContext): void {
       foundWords,
       validLetters,
       hintsUsed: visibleHintsUnlocked.length,
-      elapsedMs: startedAt > 0 ? Math.max(0, Date.now() - startedAt - totalPausedMs) : 0,
+      elapsedMs: safeElapsedMs,
       bestNoHintScore,
       isDaily,
     });
@@ -159,14 +152,14 @@ export function handleAcceptedWordEffects(ctx: AcceptedWordContext): void {
     bestNoHintScore,
     validLetters,
     puzzle,
-    startedAt,
-    totalPausedMs,
+    elapsedMs,
     scoreBeforeHints,
     foundWords,
   } = ctx;
 
   const ui = useUiStore.getState();
   const revealed = isPuzzleRevealed(puzzle.puzzle_number);
+  const safeElapsedMs = Math.max(0, Math.floor(elapsedMs));
 
   if (!revealed) {
     postWordFind({ word: normalized, puzzle_number: puzzle.puzzle_number });
@@ -180,7 +173,7 @@ export function handleAcceptedWordEffects(ctx: AcceptedWordContext): void {
         score: newScore,
         max_score: puzzle.max_score,
         words_found: newFoundWords.size,
-        elapsed_ms: Math.max(0, Date.now() - startedAt - totalPausedMs),
+        elapsed_ms: safeElapsedMs,
         session_id: getOrCreateTelemetrySessionId(),
       });
     }
@@ -262,10 +255,9 @@ export function handleAcceptedWordEffects(ctx: AcceptedWordContext): void {
     foundWords: newFoundWords,
     score: newScore,
     visibleHintsUnlocked,
-    startedAt,
-    totalPausedMs,
     scoreBeforeHints,
     bestNoHintScore,
+    elapsedMs: safeElapsedMs,
   });
 
   const statsResult = recordLocalStatsUpdate({
@@ -277,7 +269,7 @@ export function handleAcceptedWordEffects(ctx: AcceptedWordContext): void {
     foundWords: newFoundWords,
     validLetters,
     hintsUsed: visibleHintsUnlocked.length,
-    elapsedMs: startedAt > 0 ? Math.max(0, Date.now() - startedAt - totalPausedMs) : 0,
+    elapsedMs: safeElapsedMs,
     bestNoHintScore,
     isDaily,
   });

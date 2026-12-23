@@ -7,19 +7,23 @@ import {
   rankForScore,
   recalcScore,
   scoreWord,
+  STATS_STORAGE_KEY,
   type HintData,
+  type PlayerStats,
   type PuzzleResponse,
 } from '@sanakenno/shared';
 import { postFailedGuess } from '../../api/client.js';
 import { useAuthStore } from '../player-sync/useAuthStore.js';
 import { handleAcceptedWordEffects, handleHintUnlockedEffects } from './gameplay-effects.js';
 import { hashWord } from './hash.js';
-import { filterVisibleHintIds, isVisibleHintId } from './hints.js';
+import { filterVisibleHintIds, isVisibleHintId } from './hint-ids.js';
 import {
   isPuzzleRevealed,
+  loadFromStorage,
   puzzleStateKey,
   readSavedPuzzleState,
   recordLocalStatsUpdate,
+  resolvePersistedElapsedMs,
   saveToStorage,
   shareText,
   type PersistedPuzzleState,
@@ -37,8 +41,8 @@ export interface GameState {
   score: number;
   hintsUnlocked: Set<string>;
   scoreBeforeHints: number | null;
-  startedAt: number;
-  totalPausedMs: number;
+  elapsedMs: number;
+  timerEpoch: number;
 
   center: () => string;
   allLetters: () => Set<string>;
@@ -54,11 +58,23 @@ export interface GameState {
   shuffleLetters: () => void;
   submitWord: () => Promise<void>;
   unlockHint: (id: string) => void;
-  tickTimer: (startedAt: number, totalPausedMs: number) => void;
+  tickTimer: (elapsedMs: number) => void;
   saveState: () => void;
   loadState: () => Promise<void>;
   copyStatus: () => Promise<void>;
   reset: () => void;
+}
+
+let liveElapsedMsReader: (() => number) | null = null;
+
+/** Register the active `useGameTimer` reader so word/hint submissions capture live foreground time. */
+export function setLiveElapsedMsReader(reader: (() => number) | null): void {
+  liveElapsedMsReader = reader;
+}
+
+function readCurrentElapsedMs(storedElapsedMs: number): number {
+  const live = liveElapsedMsReader ? liveElapsedMsReader() : storedElapsedMs;
+  return Math.max(storedElapsedMs, Number.isFinite(live) && live > 0 ? Math.floor(live) : 0);
 }
 
 function fisherYatesShuffle<T>(arr: readonly T[]): T[] {
@@ -91,8 +107,8 @@ export const useGameStore = create<GameState>()((set, get) => ({
   score: 0,
   hintsUnlocked: new Set<string>(),
   scoreBeforeHints: null,
-  startedAt: 0,
-  totalPausedMs: 0,
+  elapsedMs: 0,
+  timerEpoch: 0,
 
   center: () => get().puzzle?.center ?? '',
   allLetters: () => {
@@ -107,6 +123,14 @@ export const useGameStore = create<GameState>()((set, get) => ({
   sortedFoundWords: () => [...get().foundWords].sort((a, b) => a.localeCompare(b, 'fi')),
 
   loadPuzzle: async (data: Puzzle) => {
+    const prev = get();
+    if (prev.puzzle && liveElapsedMsReader) {
+      const live = readCurrentElapsedMs(prev.elapsedMs);
+      if (live > prev.elapsedMs) {
+        set({ elapsedMs: live });
+        get().saveState();
+      }
+    }
     void useAuthStore.getState().flushPendingSync();
     useUiStore.getState().setCelebration(null);
     useUiStore.getState().clearWordRejection();
@@ -120,8 +144,7 @@ export const useGameStore = create<GameState>()((set, get) => ({
       score: 0,
       hintsUnlocked: new Set<string>(),
       scoreBeforeHints: null,
-      startedAt: Date.now(),
-      totalPausedMs: 0,
+      elapsedMs: 0,
     });
     await get().loadState();
   },
@@ -224,9 +247,15 @@ export const useGameStore = create<GameState>()((set, get) => ({
     const bestNoHintScore =
       visibleHintsUnlocked.length === 0 ? newScore : (fresh.scoreBeforeHints ?? 0);
 
+    const currentElapsedMs = readCurrentElapsedMs(fresh.elapsedMs);
     useUiStore.getState().clearWordRejection();
     useUiStore.getState().resetFailedGuessStreak();
-    set({ foundWords: newFoundWords, score: newScore, currentWord: '' });
+    set({
+      foundWords: newFoundWords,
+      score: newScore,
+      currentWord: '',
+      elapsedMs: currentElapsedMs,
+    });
     get().saveState();
 
     handleAcceptedWordEffects({
@@ -242,8 +271,7 @@ export const useGameStore = create<GameState>()((set, get) => ({
       bestNoHintScore,
       validLetters: freshValidLetters,
       puzzle: fresh.puzzle,
-      startedAt: fresh.startedAt,
-      totalPausedMs: fresh.totalPausedMs,
+      elapsedMs: currentElapsedMs,
       scoreBeforeHints: fresh.scoreBeforeHints,
       foundWords: fresh.foundWords,
     });
@@ -255,10 +283,12 @@ export const useGameStore = create<GameState>()((set, get) => ({
     const wasFirstHint = filterVisibleHintIds(state.hintsUnlocked).length === 0;
     const nextHints = new Set(state.hintsUnlocked).add(id);
     const nextScoreBeforeHints = wasFirstHint ? state.score : state.scoreBeforeHints;
+    const currentElapsedMs = readCurrentElapsedMs(state.elapsedMs);
 
     useUiStore.getState().setHintsHidden(false);
     set({
       hintsUnlocked: nextHints,
+      elapsedMs: currentElapsedMs,
       ...(wasFirstHint ? { scoreBeforeHints: state.score } : {}),
     });
     get().saveState();
@@ -269,30 +299,27 @@ export const useGameStore = create<GameState>()((set, get) => ({
       score: state.score,
       visibleHintsUnlocked: filterVisibleHintIds(nextHints),
       scoreBeforeHints: nextScoreBeforeHints,
-      startedAt: state.startedAt,
-      totalPausedMs: state.totalPausedMs,
+      elapsedMs: currentElapsedMs,
       validLetters: state.allLetters(),
       wasFirstHint,
     });
   },
 
-  tickTimer: (startedAt: number, totalPausedMs: number) => {
-    set({ startedAt, totalPausedMs });
+  tickTimer: (elapsedMs: number) => {
+    const nextElapsed = Math.max(get().elapsedMs, Math.max(0, Math.floor(elapsedMs)));
+    set({ elapsedMs: nextElapsed });
     get().saveState();
   },
 
   saveState: () => {
-    const { puzzle, foundWords, score, hintsUnlocked, startedAt, totalPausedMs, scoreBeforeHints } =
-      get();
+    const { puzzle, foundWords, score, hintsUnlocked, elapsedMs, scoreBeforeHints } = get();
     if (!puzzle) return;
     const data: PersistedPuzzleState = {
       foundWords: [...foundWords],
       score,
       hintsUnlocked: filterVisibleHintIds(hintsUnlocked),
-      startedAt,
-      totalPausedMs,
+      elapsedMs: Math.max(0, Math.floor(elapsedMs)),
       scoreBeforeHints,
-      lastActiveAt: Date.now(),
     };
     saveToStorage(puzzleStateKey(puzzle.puzzle_number), data);
   },
@@ -302,14 +329,14 @@ export const useGameStore = create<GameState>()((set, get) => ({
     if (!puzzle) return;
     const saved = readSavedPuzzleState(puzzle.puzzle_number);
     if (!saved) {
-      set({
+      set((s) => ({
         foundWords: new Set<string>(),
         score: 0,
         hintsUnlocked: new Set<string>(),
         scoreBeforeHints: null,
-        startedAt: Date.now(),
-        totalPausedMs: 0,
-      });
+        elapsedMs: 0,
+        timerEpoch: s.timerEpoch + 1,
+      }));
       useUiStore.getState().setHintsHidden(true);
       return;
     }
@@ -322,42 +349,38 @@ export const useGameStore = create<GameState>()((set, get) => ({
 
     const allLetters = new Set<string>([puzzle.center, ...puzzle.letters]);
     const score = recalcScore(validWords, allLetters);
-
     const visibleHints = filterVisibleHintIds(saved.hintsUnlocked ?? []);
-    const now = Date.now();
-    const startedAt = saved.startedAt || now;
-    const closedIdleGap =
-      typeof saved.lastActiveAt === 'number' &&
-      Number.isFinite(saved.lastActiveAt) &&
-      saved.lastActiveAt > 0 &&
-      now > saved.lastActiveAt
-        ? now - saved.lastActiveAt
-        : 0;
-    const totalPausedMs = (saved.totalPausedMs ?? 0) + closedIdleGap;
+    const existingStats = loadFromStorage<PlayerStats>(STATS_STORAGE_KEY)?.records.find(
+      (r) => r.puzzle_number === puzzle.puzzle_number,
+    );
+    const elapsedMs = resolvePersistedElapsedMs(saved, existingStats?.elapsed_ms ?? 0);
 
-    set({
+    set((s) => ({
       foundWords: new Set(validWords),
       score,
       hintsUnlocked: new Set(visibleHints),
       scoreBeforeHints: saved.scoreBeforeHints ?? null,
-      startedAt,
-      totalPausedMs,
-    });
+      elapsedMs,
+      timerEpoch: s.timerEpoch + 1,
+    }));
 
+    const needsMigration =
+      saved.elapsedMs === undefined ||
+      saved.startedAt !== undefined ||
+      saved.totalPausedMs !== undefined ||
+      saved.lastActiveAt !== undefined;
     if (
       score !== saved.score ||
       validWords.length !== saved.foundWords.length ||
-      closedIdleGap > 0 ||
-      saved.lastActiveAt === undefined
+      elapsedMs !== saved.elapsedMs ||
+      needsMigration
     ) {
       saveToStorage<PersistedPuzzleState>(puzzleStateKey(puzzle.puzzle_number), {
         foundWords: validWords,
         score,
         hintsUnlocked: visibleHints,
-        startedAt,
-        totalPausedMs,
+        elapsedMs,
         scoreBeforeHints: saved.scoreBeforeHints ?? null,
-        lastActiveAt: now,
       });
     }
 
@@ -380,7 +403,7 @@ export const useGameStore = create<GameState>()((set, get) => ({
         foundWords: new Set(validWords),
         validLetters: allLetters,
         hintsUsed: visibleHints.length,
-        elapsedMs: Math.max(0, now - startedAt - totalPausedMs),
+        elapsedMs,
         bestNoHintScore,
         isDaily,
       });
@@ -405,7 +428,7 @@ export const useGameStore = create<GameState>()((set, get) => ({
 
   reset: () => {
     useUiStore.getState().resetUi();
-    set({
+    set((s) => ({
       puzzle: null,
       outerLetters: [],
       currentWord: '',
@@ -413,14 +436,14 @@ export const useGameStore = create<GameState>()((set, get) => ({
       score: 0,
       hintsUnlocked: new Set<string>(),
       scoreBeforeHints: null,
-      startedAt: 0,
-      totalPausedMs: 0,
-    });
+      elapsedMs: 0,
+      timerEpoch: s.timerEpoch + 1,
+    }));
   },
 }));
 
-if (typeof window !== 'undefined') {
-  window.addEventListener('sanakenno:sync-reload', () => {
+useAuthStore.subscribe((state, prevState) => {
+  if (state.syncRevision !== prevState.syncRevision) {
     void useGameStore.getState().loadState();
-  });
-}
+  }
+});

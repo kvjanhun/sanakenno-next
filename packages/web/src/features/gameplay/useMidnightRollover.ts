@@ -90,13 +90,13 @@ export function useMidnightRollover(
       if (currentDate === lastDate) return;
       lastDate = currentDate;
 
-      if (useUiStore.getState().viewingPuzzleDate !== null) {
-        return;
-      }
-
       if (onRolloverRef.current) {
         onRolloverRef.current();
-      } else if (typeof window !== 'undefined' && typeof window.location?.reload === 'function') {
+      } else if (
+        useUiStore.getState().viewingPuzzleDate === null &&
+        typeof window !== 'undefined' &&
+        typeof window.location?.reload === 'function'
+      ) {
         window.location.reload();
       }
     };

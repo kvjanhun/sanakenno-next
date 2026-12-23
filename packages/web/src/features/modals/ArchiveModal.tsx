@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ArchiveEntry } from '@sanakenno/shared';
 import { isPuzzleRevealed } from '../gameplay/storage.js';
+import { useAuthStore } from '../player-sync/useAuthStore.js';
 import { ArchiveCalendar, type YearMonth } from './ArchiveCalendar.js';
 import { ArchiveDayPanel } from './ArchiveDayPanel.js';
 import {
@@ -32,17 +33,11 @@ export function ArchiveModal({
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [yearMonth, setYearMonth] = useState<YearMonth | null>(null);
   const [confirmEntry, setConfirmEntry] = useState<ArchiveEntry | null>(null);
-  const [syncRevision, setSyncRevision] = useState(0);
+  const syncRevision = useAuthStore((s) => s.syncRevision);
   const preserveSelectionRef = useRef(false);
   const initializedForOpenRef = useRef(false);
   const confirmDialogRef = useRef<HTMLDialogElement | null>(null);
   const confirmPointerDownTargetRef = useRef<EventTarget | null>(null);
-
-  useEffect(() => {
-    const handleSyncReload = () => setSyncRevision((v) => v + 1);
-    window.addEventListener('sanakenno:sync-reload', handleSyncReload);
-    return () => window.removeEventListener('sanakenno:sync-reload', handleSyncReload);
-  }, []);
 
   const todayEntry = useMemo(() => entries.find((e) => e.is_today) ?? null, [entries]);
 
@@ -59,14 +54,12 @@ export function ArchiveModal({
   }, [todayEntry]);
 
   const playerStats = useMemo(() => {
-    if (!show) return null;
-    void syncRevision;
+    if (!show || syncRevision < 0) return null;
     return loadArchivePlayerStats();
-  }, [show, entries, syncRevision]);
+  }, [show, syncRevision]);
 
   const archiveProgress = useMemo(() => {
-    if (!show || entries.length === 0) return null;
-    void syncRevision;
+    if (!show || entries.length === 0 || syncRevision < 0) return null;
     return summarizeArchiveProgress(entries, playerStats);
   }, [show, entries, playerStats, syncRevision]);
 

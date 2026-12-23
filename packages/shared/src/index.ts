@@ -87,9 +87,11 @@ export {
   PuzzleStateSchema,
 } from './schemas/domain.js';
 export {
+  SyncPuzzleStateSchema,
   TransferCreatePayloadSchema,
   TransferUsePayloadSchema,
   SyncProgressPayloadSchema,
+  SyncProgressResponseSchema,
   SyncPreferencesPayloadSchema,
   AchievementPayloadSchema,
   FailedGuessPayloadSchema,
@@ -101,6 +103,7 @@ export {
   type TransferTicketResponse,
   type TransferUsePayload,
   type TransferUseResponse,
+  type SyncProgressResponse,
   type AchievementPayload,
   type FailedGuessPayload,
   type WordFindPayload,

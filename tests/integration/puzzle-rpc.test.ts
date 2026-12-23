@@ -145,4 +145,34 @@ describe('Puzzle RPC Anti-Spoiler Lock & Precomputed Payloads', () => {
     expect(next?.words).not.toContain('kana');
     expect(next?.max_score).toBe(updatedComputed.max_score);
   });
+
+  it('populates accurate YYYY-MM-DD date on GET /api/puzzle (with and without ?date=) and GET /api/puzzle/:number', async () => {
+    const todayRes = await harness.app.request('/api/puzzle');
+    expect(todayRes.status).toBe(200);
+    expect((await todayRes.json()) as { date?: string; puzzle_number: number }).toMatchObject({
+      puzzle_number: 2,
+      date: '2026-01-02',
+    });
+
+    const dateRes = await harness.app.request('/api/puzzle?date=2026-01-01');
+    expect(dateRes.status).toBe(200);
+    expect((await dateRes.json()) as { date?: string; puzzle_number: number }).toMatchObject({
+      puzzle_number: 1,
+      date: '2026-01-01',
+    });
+
+    const byNumPast = await harness.client.api.puzzle[':number'].$get({ param: { number: '1' } });
+    expect(byNumPast.status).toBe(200);
+    expect((await byNumPast.json()) as { date?: string; puzzle_number: number }).toMatchObject({
+      puzzle_number: 1,
+      date: '2026-01-01',
+    });
+
+    const byNumToday = await harness.client.api.puzzle[':number'].$get({ param: { number: '2' } });
+    expect(byNumToday.status).toBe(200);
+    expect((await byNumToday.json()) as { date?: string; puzzle_number: number }).toMatchObject({
+      puzzle_number: 2,
+      date: '2026-01-02',
+    });
+  });
 });

@@ -66,7 +66,7 @@ describe('Offline puzzle cache & hydration', () => {
       score: 0,
       hintsUnlocked: new Set(),
       scoreBeforeHints: null,
-      totalPausedMs: 0,
+      elapsedMs: 0,
     });
   });
 
