@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../../packages/server/src/app.js';
 import { createAdminUser } from '../../packages/server/src/features/admin-auth/admin-auth.queries.js';
 import { resetLoginRateLimit } from '../../packages/server/src/features/admin-auth/admin-auth.routes.js';
+import { addDaysToIsoDate } from '../../packages/server/src/features/puzzle/puzzle-rotation.js';
 import {
   computePuzzle,
   DEFAULT_SEED_WORDS,
@@ -161,6 +162,13 @@ describe('Puzzle Scalar Metadata & Covered Projections (Spec 50 integration)', (
   });
 
   it('keeps word_count and pangram_count atomically synchronized across create, update, center-change, swap, block, and unblock, and preserves inactive-slot neighbours', async () => {
+    // Keep all created test slots strictly future (unfrozen) while exercising mutable metadata sync
+    await harness.db
+      .updateTable('config')
+      .set({ value: addDaysToIsoDate(getHelsinkiDateString(), 1) })
+      .where('key', '=', 'epoch_date')
+      .execute();
+
     // 1. Create slot 0 and slot 1
     const createA = await harness.app.request('/api/admin/puzzle', {
       method: 'POST',
@@ -237,11 +245,6 @@ describe('Puzzle Scalar Metadata & Covered Projections (Spec 50 integration)', (
     });
 
     // 4. Block pangram 'kansallinen' -> decrements both word_count and pangram_count on unfrozen future slotC
-    await harness.db
-      .updateTable('config')
-      .set({ value: getHelsinkiDateString() })
-      .where('key', '=', 'epoch_date')
-      .execute();
     const blockRes = await harness.app.request('/api/admin/block', {
       method: 'POST',
       headers: adminHeaders(),

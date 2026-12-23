@@ -7,7 +7,7 @@ import type {
 import type { Kysely } from 'kysely';
 import type { Database } from '../../db/schema.js';
 import { getAcceptedCustomWords, getBlockedWords } from '../puzzle/custom-words.queries.js';
-import { computePuzzle, isPangram, puzzleWords } from '../puzzle/wordlist.js';
+import { computePuzzle, computeVariations, isPangram, puzzleWords } from '../puzzle/wordlist.js';
 import {
   getAllPuzzlesSummary,
   getCombinationCandidateRows,
@@ -109,13 +109,13 @@ export async function suggestPuzzle(
     }
   }
 
-  const usedKeys = new Set(allPuzzles.map((p) => normalizeLettersKey(p.letters)));
-  const recentRows = allPuzzles
+  const activePuzzles = allPuzzles.filter((p) => p.is_active === 1);
+  const usedKeys = new Set(activePuzzles.map((p) => normalizeLettersKey(p.letters)));
+  const recentRows = activePuzzles
     .slice(-RECENT_PUZZLES_LIMIT)
     .reverse()
     .map(({ slot, letters, center }) => ({ slot, letters, center }));
   const recentStats = buildRecentPenaltyStats(recentRows);
-  const activePuzzles = allPuzzles.filter((p) => p.is_active === 1);
   const globalBalanceStats = buildGlobalLetterBalanceStats(activePuzzles);
   const total = activePuzzles.length;
 
@@ -204,8 +204,10 @@ export async function suggestPuzzle(
         ? shortWordSet(nextLetters, nextPuzzle.center, blockedWords, extraWords)
         : null;
 
-  let best: AdminSuggestionResponse | null = null;
-  let bestBalancePenalty = 0;
+  const scoredCandidates: Array<{
+    suggestion: AdminSuggestionResponse;
+    balancePenalty: number;
+  }> = [];
 
   for (const candidate of eligible) {
     const candidateShorts = shortWordSet(
@@ -254,35 +256,46 @@ export async function suggestPuzzle(
       variations: candidate.variations,
       reasons: [],
     };
-    suggestion.reasons = candidateReasons(suggestion, preferredBand, preferredPangrams, balPenalty);
-
-    if (!best || suggestion.score > best.score) {
-      best = suggestion;
-      bestBalancePenalty = balPenalty;
-    }
+    scoredCandidates.push({ suggestion, balancePenalty: balPenalty });
   }
 
-  if (best) {
-    if (blockedWords.length > 0 || extraWords.length > 0) {
-      const computed = computePuzzle(best.letters, best.center, blockedWords, extraWords);
-      const letterSet = new Set(best.letters);
-      best.word_count = computed.hint_data.word_count;
-      best.pangram_count = computed.hint_data.pangram_count;
-      best.max_score = computed.max_score;
-      best.reasons = candidateReasons(best, preferredBand, preferredPangrams, bestBalancePenalty);
-      best.pangrams = computed.words.filter((w) => isPangram(w, letterSet));
-    } else {
-      best.pangrams = puzzleWords(
-        best.letters,
-        best.center,
-        blockedWords,
-        {
-          pangramOnly: true,
-        },
-        extraWords,
-      );
+  scoredCandidates.sort((a, b) => b.suggestion.score - a.suggestion.score);
+
+  for (const { suggestion, balancePenalty } of scoredCandidates) {
+    const computed = computePuzzle(suggestion.letters, suggestion.center, blockedWords, extraWords);
+    const liveWordCount = computed.hint_data.word_count;
+    const livePangramCount = computed.hint_data.pangram_count;
+
+    if (
+      liveWordCount < minWords ||
+      liveWordCount > maxWords ||
+      livePangramCount < 1 ||
+      livePangramCount > MAX_PANGRAMS
+    ) {
+      continue;
     }
+
+    const letterSet = new Set(suggestion.letters);
+    suggestion.word_count = liveWordCount;
+    suggestion.pangram_count = livePangramCount;
+    suggestion.max_score = computed.max_score;
+    suggestion.pangrams = computed.words.filter((w) => isPangram(w, letterSet));
+    suggestion.variations = computeVariations(suggestion.letters, blockedWords, extraWords).map(
+      (v) => ({
+        center: v.center,
+        word_count: v.word_count,
+        max_score: v.max_score,
+        pangrams: v.pangram_count,
+      }),
+    );
+    suggestion.reasons = candidateReasons(
+      suggestion,
+      preferredBand,
+      preferredPangrams,
+      balancePenalty,
+    );
+    return suggestion;
   }
 
-  return best;
+  return null;
 }

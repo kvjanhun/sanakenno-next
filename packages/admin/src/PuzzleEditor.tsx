@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
-import type { VariationData } from '@sanakenno/shared';
 import { AdminAlert } from './AdminPrimitives.js';
 import { AdminWordListPanel } from './AdminWordListPanel.js';
 import { PuzzleSlotControls } from './PuzzleSlotControls.js';
@@ -23,26 +22,16 @@ export function PuzzleEditor({
 }: PuzzleEditorProps = {}): React.JSX.Element {
   const csrfToken = useAdminStore((s) => s.csrfToken);
 
-  const [targetPuzzle, setTargetPuzzle] = useState<PuzzleTargetParams | null>(null);
+  const [selectedTarget, setSelectedTarget] = useState<PuzzleTargetParams | null>(null);
+  const [clearedSelection, setClearedSelection] = useState(false);
   const [previewTarget, setPreviewTarget] = useState<PreviewTargetParams | null>(null);
+  const [draft, setDraft] = useState<{
+    slot: number;
+    letters: string;
+    center: string;
+  } | null>(null);
 
-  const [currentSlot, setCurrentSlot] = useState<number | null>(null);
-  const [currentDisplayNumber, setCurrentDisplayNumber] = useState<number | null>(null);
-  const [prevSlot, setPrevSlot] = useState<number | null>(null);
-  const [nextSlot, setNextSlot] = useState<number | null>(null);
-  const [totalPuzzles, setTotalPuzzles] = useState(0);
-  const [savedLetters, setSavedLetters] = useState('');
-  const [savedCenter, setSavedCenter] = useState('');
-  const [activeLetters, setActiveLetters] = useState('');
-  const [activeCenter, setActiveCenter] = useState('');
-  const [variations, setVariations] = useState<VariationData[]>([]);
-  const [isActive, setIsActive] = useState(true);
-  const [isFrozen, setIsFrozen] = useState(false);
-  const [frozenAt, setFrozenAt] = useState<string | null>(null);
-  const [frozenWords, setFrozenWords] = useState<string[] | null>(null);
-  const [frozenMaxScore, setFrozenMaxScore] = useState<number | undefined>(undefined);
-
-  const [jumpTarget, setJumpTarget] = useState('');
+  const [jumpInput, setJumpInput] = useState<{ slot: number | null; value: string } | null>(null);
   const [swapTarget, setSwapTarget] = useState('');
   const [newLetters, setNewLetters] = useState('');
   const [newCenter, setNewCenter] = useState('');
@@ -62,57 +51,18 @@ export function PuzzleEditor({
     swapMutation,
     blockWordMutation,
     saving,
-  } = usePuzzleEditorQueries(csrfToken, targetPuzzle, previewTarget);
+  } = usePuzzleEditorQueries(csrfToken, selectedTarget, previewTarget);
 
   const activeSlots = slotsQuery.data?.slots ?? [];
   const todaySlot = slotsQuery.data?.todaySlot ?? null;
 
   useEffect(() => {
-    if (!slotsQuery.data) return;
-    setTotalPuzzles(slotsQuery.data.totalPuzzles);
-    if (targetPuzzle === null && slotsQuery.data.slots.length > 0) {
+    if (!slotsQuery.data || clearedSelection) return;
+    if (selectedTarget === null && slotsQuery.data.slots.length > 0) {
       const initialSlot = slotsQuery.data.todaySlot ?? slotsQuery.data.slots[0]!;
-      setTargetPuzzle({ slot: initialSlot });
+      setSelectedTarget({ slot: initialSlot });
     }
-  }, [slotsQuery.data, targetPuzzle]);
-
-  useEffect(() => {
-    const data = puzzleQuery.data;
-    if (!data) return;
-    setCurrentSlot(data.slot);
-    setCurrentDisplayNumber(data.display_number);
-    setPrevSlot(data.prev_slot);
-    setNextSlot(data.next_slot);
-    setTotalPuzzles(data.total_puzzles);
-    const lStr = data.letters.join(',');
-    setSavedLetters(lStr);
-    setSavedCenter(data.center);
-    setActiveLetters(lStr);
-    setActiveCenter(data.center);
-    setVariations(data.variations);
-    setIsActive(data.is_active);
-    setIsFrozen(Boolean(data.is_frozen));
-    setFrozenAt(data.frozen_at ?? null);
-    setFrozenWords(Array.isArray(data.frozen_words) ? data.frozen_words : null);
-    setFrozenMaxScore(
-      typeof data.frozen_max_score === 'number' ? data.frozen_max_score : undefined,
-    );
-    setCurrentForceRequired(false);
-    setJumpTarget(data.display_number !== null ? String(data.display_number) : '');
-    setPreviewTarget({
-      letters: data.letters,
-      lettersKey: lStr,
-      center: data.center,
-    });
-  }, [puzzleQuery.data]);
-
-  useEffect(() => {
-    if (!puzzleQuery.error) return;
-    setStatusMessage(
-      puzzleQuery.error instanceof Error ? puzzleQuery.error.message : 'Pelin lataus epäonnistui',
-    );
-    setStatusType('error');
-  }, [puzzleQuery.error]);
+  }, [slotsQuery.data, selectedTarget, clearedSelection]);
 
   useEffect(() => {
     if (!prefillLetters) return;
@@ -123,24 +73,76 @@ export function PuzzleEditor({
     onPrefillConsumed?.();
   }, [prefillLetters, onPrefillConsumed]);
 
-  const isDirty = activeLetters !== savedLetters || activeCenter !== savedCenter;
-  const showingSavedFrozenSnapshot =
-    !isDirty &&
-    isFrozen &&
-    frozenWords !== null &&
-    previewTarget?.lettersKey === savedLetters &&
-    previewTarget?.center === savedCenter;
-  const words = showingSavedFrozenSnapshot ? frozenWords : (previewQuery.data?.words ?? []);
-  const displayedMaxScore = showingSavedFrozenSnapshot
-    ? frozenMaxScore
-    : previewQuery.data?.max_score;
-  const wordsLetters = previewTarget?.lettersKey ?? '';
-  const wordsLoading = showingSavedFrozenSnapshot ? false : previewQuery.isFetching;
+  const loaded = selectedTarget !== null ? (puzzleQuery.data ?? null) : null;
+  const currentSlot = loaded?.slot ?? null;
+  const currentDisplayNumber = loaded?.display_number ?? null;
+  const prevSlot = loaded?.prev_slot ?? null;
+  const nextSlot = loaded?.next_slot ?? null;
+  const totalPuzzles = loaded?.total_puzzles ?? slotsQuery.data?.totalPuzzles ?? 0;
+  const savedLetters = loaded ? loaded.letters.join(',') : '';
+  const savedCenter = loaded?.center ?? '';
+  const activeDraft = draft && currentSlot !== null && draft.slot === currentSlot ? draft : null;
+  const activeLetters = activeDraft?.letters ?? savedLetters;
+  const activeCenter = activeDraft?.center ?? savedCenter;
+  const variations = loaded?.variations ?? [];
+  const isActive = loaded?.is_active ?? true;
+  const isFrozen = Boolean(loaded?.is_frozen);
+  const frozenAt = loaded?.frozen_at ?? null;
+  const isDirty =
+    loaded !== null && (activeLetters !== savedLetters || activeCenter !== savedCenter);
+
+  const jumpTarget =
+    jumpInput && jumpInput.slot === currentSlot
+      ? jumpInput.value
+      : currentDisplayNumber !== null
+        ? String(currentDisplayNumber)
+        : '';
+
+  const savedWords = Array.isArray(loaded?.saved_words)
+    ? loaded.saved_words
+    : Array.isArray(loaded?.frozen_words)
+      ? loaded.frozen_words
+      : null;
+  const savedMaxScore =
+    typeof loaded?.saved_max_score === 'number'
+      ? loaded.saved_max_score
+      : typeof loaded?.frozen_max_score === 'number'
+        ? loaded.frozen_max_score
+        : undefined;
+
+  const usingLivePreview = previewTarget !== null;
+  const words = usingLivePreview ? (previewQuery.data?.words ?? []) : (savedWords ?? []);
+  const displayedMaxScore = usingLivePreview ? previewQuery.data?.max_score : savedMaxScore;
+  const wordsLetters = previewTarget?.lettersKey || activeLetters || newLetters;
+  const wordsLoading = usingLivePreview ? previewQuery.isFetching : false;
   const loading = puzzleQuery.isFetching;
 
-  const handleCenterSelect = (center: string) => {
-    setActiveCenter(center);
+  const queryErrorMessage = puzzleQuery.error
+    ? puzzleQuery.error instanceof Error
+      ? puzzleQuery.error.message
+      : 'Pelin lataus epäonnistui'
+    : null;
+  const alertMessage = statusMessage ?? queryErrorMessage;
+  const alertVariant = statusMessage ? (statusType ?? 'success') : 'error';
+
+  const selectPuzzleTarget = (next: PuzzleTargetParams | null) => {
+    setClearedSelection(next === null);
+    setSelectedTarget(next);
+    setDraft(null);
+    setPreviewTarget(null);
     setCurrentForceRequired(false);
+    setJumpInput(null);
+  };
+
+  const handleCenterSelect = (center: string) => {
+    if (currentSlot === null) return;
+    setCurrentForceRequired(false);
+    if (center === savedCenter && activeLetters === savedLetters) {
+      setDraft(null);
+      setPreviewTarget(null);
+      return;
+    }
+    setDraft({ slot: currentSlot, letters: activeLetters, center });
     setPreviewTarget({
       letters: activeLetters,
       lettersKey: activeLetters,
@@ -149,18 +151,13 @@ export function PuzzleEditor({
   };
 
   const handleRestore = () => {
-    setActiveLetters(savedLetters);
-    setActiveCenter(savedCenter);
+    setDraft(null);
+    setPreviewTarget(null);
     setCurrentForceRequired(false);
-    setPreviewTarget({
-      letters: savedLetters,
-      lettersKey: savedLetters,
-      center: savedCenter,
-    });
   };
 
   const handleSaveCurrent = async (force = false) => {
-    if (!csrfToken || currentSlot === null) return;
+    if (!csrfToken || currentSlot === null || isFrozen) return;
     setStatusMessage(null);
     try {
       await saveMutation.mutateAsync({
@@ -171,8 +168,7 @@ export function PuzzleEditor({
       });
       setStatusMessage('Peli tallennettu onnistuneesti!');
       setStatusType('success');
-      setCurrentForceRequired(false);
-      setTargetPuzzle({ slot: currentSlot });
+      selectPuzzleTarget({ slot: currentSlot });
     } catch (err: unknown) {
       const reqForce = (err as { requires_force?: boolean }).requires_force;
       if (reqForce) setCurrentForceRequired(true);
@@ -189,11 +185,11 @@ export function PuzzleEditor({
       setStatusType('warning');
       return;
     }
-    setTargetPuzzle({ display_number: target });
+    selectPuzzleTarget({ display_number: target });
   };
 
   const handleSwap = async () => {
-    if (!csrfToken || currentSlot === null) return;
+    if (!csrfToken || currentSlot === null || isFrozen) return;
     const targetDisp = parseInt(swapTarget, 10);
     if (
       !Number.isInteger(targetDisp) ||
@@ -213,7 +209,7 @@ export function PuzzleEditor({
       setStatusMessage('Pelit vaihdettu keskenään onnistuneesti!');
       setStatusType('success');
       setSwapTarget('');
-      setTargetPuzzle({ slot: targetSlot });
+      selectPuzzleTarget({ slot: targetSlot });
     } catch (err: unknown) {
       setStatusMessage(err instanceof Error ? err.message : 'Vaihto epäonnistui');
       setStatusType('error');
@@ -233,13 +229,9 @@ export function PuzzleEditor({
         setNewSlot('');
       }
       if (refreshed && refreshed.slots.length > 0) {
-        setTargetPuzzle({ slot: refreshed.slots[0] });
+        selectPuzzleTarget({ slot: refreshed.slots[0] });
       } else {
-        setTargetPuzzle(null);
-        setPreviewTarget(null);
-        setCurrentSlot(null);
-        setCurrentDisplayNumber(null);
-        setVariations([]);
+        selectPuzzleTarget(null);
       }
     } catch (err: unknown) {
       setStatusMessage(err instanceof Error ? err.message : 'Poisto epäonnistui');
@@ -258,7 +250,7 @@ export function PuzzleEditor({
       });
       setStatusMessage('Peli palautettu onnistuneesti kiertoon!');
       setStatusType('success');
-      setTargetPuzzle({ slot: currentSlot });
+      selectPuzzleTarget({ slot: currentSlot });
     } catch (err: unknown) {
       setStatusMessage(err instanceof Error ? err.message : 'Palautus epäonnistui');
       setStatusType('error');
@@ -285,7 +277,7 @@ export function PuzzleEditor({
       setStatusMessage(successMessage(res));
       setStatusType('success');
       setFormForceRequired(false);
-      setTargetPuzzle({ slot: res.slot });
+      selectPuzzleTarget({ slot: res.slot });
     } catch (err: unknown) {
       const reqForce = (err as { requires_force?: boolean }).requires_force;
       if (reqForce) {
@@ -300,6 +292,14 @@ export function PuzzleEditor({
       setStatusType('error');
       throw err;
     }
+  };
+
+  const handleCloneAsNew = async () => {
+    if (!activeLetters || !activeCenter) return;
+    await savePuzzlePayload(
+      { letters: activeLetters, center: activeCenter, force: true },
+      (res) => `Kopioitu uudeksi peliksi (peli #${res.display_number}, slotti ${res.slot})!`,
+    ).catch(() => undefined);
   };
 
   const handleSaveForm = async (overrideForce = false) => {
@@ -349,9 +349,9 @@ export function PuzzleEditor({
 
   return (
     <div className="space-y-6 text-sm" style={{ color: 'var(--color-text-primary)' }}>
-      {statusMessage && (
-        <AdminAlert variant={statusType ?? 'success'} role="alert">
-          {statusMessage}
+      {alertMessage && (
+        <AdminAlert variant={alertVariant} role="alert">
+          {alertMessage}
         </AdminAlert>
       )}
 
@@ -383,23 +383,23 @@ export function PuzzleEditor({
             newSlot={newSlot}
             forceRequired={formForceRequired}
             currentForceRequired={currentForceRequired}
-            onJumpTargetChange={setJumpTarget}
+            onJumpTargetChange={(val) => setJumpInput({ slot: currentSlot, value: val })}
             onSwapTargetChange={setSwapTarget}
             onFirst={() => {
-              if (activeSlots.length > 0) setTargetPuzzle({ slot: activeSlots[0] });
+              if (activeSlots.length > 0) selectPuzzleTarget({ slot: activeSlots[0] });
             }}
             onPrev={() => {
-              if (prevSlot !== null) setTargetPuzzle({ slot: prevSlot });
+              if (prevSlot !== null) selectPuzzleTarget({ slot: prevSlot });
             }}
             onToday={() => {
-              if (todaySlot !== null) setTargetPuzzle({ slot: todaySlot });
+              if (todaySlot !== null) selectPuzzleTarget({ slot: todaySlot });
             }}
             onNext={() => {
-              if (nextSlot !== null) setTargetPuzzle({ slot: nextSlot });
+              if (nextSlot !== null) selectPuzzleTarget({ slot: nextSlot });
             }}
             onLast={() => {
               if (activeSlots.length > 0) {
-                setTargetPuzzle({ slot: activeSlots[activeSlots.length - 1] });
+                selectPuzzleTarget({ slot: activeSlots[activeSlots.length - 1] });
               }
             }}
             onJump={handleJump}
@@ -407,9 +407,10 @@ export function PuzzleEditor({
             onCenterSelect={handleCenterSelect}
             onSave={() => void handleSaveCurrent(false)}
             onForceSaveCurrent={() => void handleSaveCurrent(true)}
+            onCloneAsNew={() => void handleCloneAsNew()}
             onRestore={handleRestore}
             onDelete={() => {
-              if (currentSlot !== null) void handleDelete(currentSlot);
+              if (currentSlot !== null && !isFrozen) void handleDelete(currentSlot);
             }}
             onDeleteForm={
               typeof newSlot === 'number' && newSlot >= 0
@@ -452,7 +453,7 @@ export function PuzzleEditor({
         <div className="lg:col-span-5 flex flex-col">
           <AdminWordListPanel
             words={words}
-            letters={wordsLetters || activeLetters || newLetters}
+            letters={wordsLetters}
             maxScore={displayedMaxScore}
             loading={wordsLoading}
             onBlock={(word) => void handleBlockWord(word)}

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  computeDaysRemainingInCycle,
   getScheduledAirDateIfReached,
   isPuzzleFrozen,
   parseSqliteUtcTimestampToHelsinkiDate,
@@ -71,5 +72,75 @@ describe('Puzzle Freeze Rotation & Wordlist Helpers (Spec 62)', () => {
     const computed = computePuzzle('a,e,i,k,l,n,s', 'a', [], ['alasi']);
     const rebuilt = buildPuzzleDataFromWords('a,e,i,k,l,n,s', [...computed.words].reverse());
     expect(rebuilt).toEqual(computed);
+  });
+
+  it('computes days remaining across pre-epoch, active cycle, exact wrap, and post-wrap without resetting', () => {
+    const activeSlots = [1, 2, 3, 4];
+    const epoch = '2026-03-01';
+
+    expect(computeDaysRemainingInCycle([], epoch, '2026-03-01')).toBe(0);
+    expect(computeDaysRemainingInCycle(activeSlots, epoch, '2026-02-28')).toBe(4);
+    expect(computeDaysRemainingInCycle(activeSlots, epoch, '2026-03-01')).toBe(4);
+    expect(computeDaysRemainingInCycle(activeSlots, epoch, '2026-03-03')).toBe(2);
+    expect(computeDaysRemainingInCycle(activeSlots, epoch, '2026-03-04')).toBe(1);
+    expect(computeDaysRemainingInCycle(activeSlots, epoch, '2026-03-05')).toBe(0);
+    expect(computeDaysRemainingInCycle(activeSlots, epoch, '2026-03-20')).toBe(0);
+  });
+
+  it('keeps post-wrap newly appended unfrozen puzzles unfrozen until they air as today', () => {
+    const activeSlots = [1, 2, 3, 4];
+    const epoch = '2026-03-01';
+    // Day 6 = 2026-03-07 -> daysSinceEpoch (6) >= totalActive (4); todaySlot = slot 3
+    const today = '2026-03-07';
+
+    // Pre-wrap slot 2 (created before its 2026-03-02 firstCycleAirDate) remains frozen as past
+    expect(
+      getScheduledAirDateIfReached(activeSlots, epoch, 2, today, {
+        frozenAt: null,
+        createdAt: '2026-02-28 10:00:00',
+      }),
+    ).toBe('2026-03-02');
+    expect(
+      resolveSlotScheduleInfo(activeSlots, epoch, 2, today, {
+        frozenAt: null,
+        createdAt: '2026-02-28 10:00:00',
+      }).relation,
+    ).toBe('past');
+
+    // Newly appended slot 4 (created after 2026-03-04, frozenAt null, not today's slot 3) stays unfrozen
+    expect(
+      getScheduledAirDateIfReached(activeSlots, epoch, 4, today, {
+        frozenAt: null,
+        createdAt: '2026-03-06 10:00:00',
+      }),
+    ).toBeNull();
+    expect(
+      resolveSlotScheduleInfo(activeSlots, epoch, 4, today, {
+        frozenAt: null,
+        createdAt: '2026-03-06 10:00:00',
+      }).relation,
+    ).toBe('future');
+
+    // Explicitly frozen slot 4 stays frozen even with a post-wrap createdAt
+    expect(
+      getScheduledAirDateIfReached(activeSlots, epoch, 4, today, {
+        frozenAt: '2026-03-04',
+        createdAt: '2026-03-06 10:00:00',
+      }),
+    ).toBe('2026-03-04');
+
+    // Newly appended slot 3 that IS today's slot freezes as today
+    expect(
+      getScheduledAirDateIfReached(activeSlots, epoch, 3, today, {
+        frozenAt: null,
+        createdAt: '2026-03-06 10:00:00',
+      }),
+    ).toBe('2026-03-07');
+    expect(
+      resolveSlotScheduleInfo(activeSlots, epoch, 3, today, {
+        frozenAt: null,
+        createdAt: '2026-03-06 10:00:00',
+      }).relation,
+    ).toBe('today');
   });
 });

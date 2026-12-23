@@ -9,6 +9,24 @@ import {
 } from '../../packages/server/src/features/puzzle/wordlist.js';
 import { createTestHarness } from '../../packages/server/src/testing.js';
 
+const SUGGESTION_V2_WORDS = [
+  ...DEFAULT_SEED_WORDS,
+  'kamo',
+  'sako',
+  'omena',
+  'maksa',
+  'kama',
+  'kaamoksen',
+  'melo',
+  'meri',
+  'liesi',
+  'mies',
+  'mieli',
+  'siro',
+  'moro',
+  'reilomies',
+];
+
 describe('Admin Suggestions v2: Whole-Set Rejections & Sibling Penalty (integration)', () => {
   let harness: Awaited<ReturnType<typeof createTestHarness>>;
   let sessionCookie: string;
@@ -17,7 +35,7 @@ describe('Admin Suggestions v2: Whole-Set Rejections & Sibling Penalty (integrat
   beforeEach(async () => {
     resetLoginRateLimit();
     harness = await createTestHarness();
-    setWordlist(DEFAULT_SEED_WORDS);
+    setWordlist(SUGGESTION_V2_WORDS);
 
     const hash = await argon2.hash('admin-suggestions-v2-secret');
     await createAdminUser(harness.db, 'admin', hash);
@@ -118,7 +136,7 @@ describe('Admin Suggestions v2: Whole-Set Rejections & Sibling Penalty (integrat
 
     // Even when aekmnos:a and aekmnos:m are declined, eilmors (both e and o) is completely excluded -> 404
     const exhaustedRes = await harness.app.request(
-      '/api/admin/suggestion?declined=aekmnos%3Aa,aekmnos%3Am',
+      '/api/admin/suggestion?min_words=3&declined=aekmnos%3Aa,aekmnos%3Am',
       { headers: adminHeaders() },
     );
     expect(exhaustedRes.status).toBe(404);
@@ -131,7 +149,7 @@ describe('Admin Suggestions v2: Whole-Set Rejections & Sibling Penalty (integrat
     expect(restoreRes.status).toBe(200);
 
     const restoredRes = await harness.app.request(
-      '/api/admin/suggestion?declined=aekmnos%3Aa,aekmnos%3Am',
+      '/api/admin/suggestion?min_words=3&declined=aekmnos%3Aa,aekmnos%3Am',
       { headers: adminHeaders() },
     );
     expect(restoredRes.status).toBe(200);
@@ -155,9 +173,12 @@ describe('Admin Suggestions v2: Whole-Set Rejections & Sibling Penalty (integrat
     });
 
     // With eilmors excluded via wildcard in declined, aekmnos:m is forced back with sibling penalty -45
-    const siblingRes = await harness.app.request('/api/admin/suggestion?declined=eilmors%3A*', {
-      headers: adminHeaders(),
-    });
+    const siblingRes = await harness.app.request(
+      '/api/admin/suggestion?min_words=3&declined=eilmors%3A*',
+      {
+        headers: adminHeaders(),
+      },
+    );
     expect(siblingRes.status).toBe(200);
     const sibling = (await siblingRes.json()) as {
       letters_key: string;
@@ -177,7 +198,7 @@ describe('Admin Suggestions v2: Whole-Set Rejections & Sibling Penalty (integrat
     });
 
     const baselineRes = await harness.app.request(
-      '/api/admin/suggestion?declined=eilmors%3A*,zzzxxxx%3Az',
+      '/api/admin/suggestion?min_words=3&declined=eilmors%3A*,zzzxxxx%3Az',
       { headers: adminHeaders() },
     );
     expect(baselineRes.status).toBe(200);

@@ -46,6 +46,7 @@ export interface PuzzleRow {
   pangram_count?: number | null;
   computed_data?: string | null;
   frozen_at?: string | null;
+  created_at?: string | null;
 }
 
 export interface SyncPuzzleData extends PuzzleData {
@@ -163,13 +164,24 @@ export async function getSlotScheduleInfo(
   slot: number,
   todayHelsinki: string | Date = new Date(),
 ): Promise<SlotScheduleInfo> {
-  const [activeSlots, epochDateStr] = await Promise.all([getActiveSlots(db), getEpochDate(db)]);
-  return resolveSlotScheduleInfo(activeSlots, epochDateStr, slot, todayHelsinki);
+  const [activeRows, epochDateStr] = await Promise.all([
+    db
+      .selectFrom('puzzles')
+      .select(['slot', 'frozen_at', 'created_at'])
+      .where('is_active', '=', 1)
+      .orderBy('slot', 'asc')
+      .execute(),
+    getEpochDate(db),
+  ]);
+  const activeSlots = activeRows.map((r) => Number(r.slot));
+  const targetRow = activeRows.find((r) => Number(r.slot) === slot);
+  const meta = targetRow
+    ? { frozenAt: targetRow.frozen_at, createdAt: targetRow.created_at }
+    : undefined;
+  return resolveSlotScheduleInfo(activeSlots, epochDateStr, slot, todayHelsinki, meta);
 }
 
-/**
- * Fetch the raw active puzzle row for a given slot, or null if missing/inactive.
- */
+/** Fetch the raw active puzzle row for a given slot, or null if missing/inactive. */
 export async function getPuzzleRowBySlot(
   db: Kysely<Database>,
   slot: number,
@@ -185,17 +197,15 @@ export async function getPuzzleRowBySlot(
       'pangram_count',
       'computed_data',
       'frozen_at',
+      'created_at',
     ])
     .where('slot', '=', slot)
     .where('is_active', '=', 1)
     .executeTakeFirst();
 
-  if (!row) {
-    return null;
-  }
+  if (!row) return null;
 
   const toNumOrNull = (val: unknown) => (val === null || val === undefined ? null : Number(val));
-
   return {
     slot: Number(row.slot),
     letters: row.letters,
@@ -205,6 +215,7 @@ export async function getPuzzleRowBySlot(
     pangram_count: toNumOrNull(row.pangram_count),
     computed_data: row.computed_data ?? null,
     frozen_at: row.frozen_at ?? null,
+    created_at: row.created_at ?? null,
   };
 }
 
@@ -306,8 +317,7 @@ export async function getPuzzleForSync(
 
 /**
  * Retrieve precomputed full puzzle data for an active slot directly from `puzzles.computed_data`,
- * falling back to lazy write-through computation if `computed_data` is absent.
- * Returns null if the slot does not exist or is soft-deleted (`is_active = 0`).
+ * falling back to lazy write-through computation if absent. Returns null if missing or inactive.
  */
 export async function getFullPuzzleBySlot(
   db: Kysely<Database>,
@@ -316,26 +326,15 @@ export async function getFullPuzzleBySlot(
   preloadedRow?: PuzzleRow | null,
   airDateToFreeze?: string | null,
 ): Promise<FullPuzzleData | null> {
-  const [row, activeSlots] =
-    preloadedActiveSlots !== undefined && preloadedRow !== undefined
-      ? [preloadedRow, preloadedActiveSlots]
-      : preloadedActiveSlots !== undefined
-        ? [await getPuzzleRowBySlot(db, slot), preloadedActiveSlots]
-        : preloadedRow !== undefined
-          ? [preloadedRow, await getActiveSlots(db)]
-          : await Promise.all([getPuzzleRowBySlot(db, slot), getActiveSlots(db)]);
-
-  if (!row) {
-    return null;
-  }
+  const [row, activeSlots] = await Promise.all([
+    preloadedRow !== undefined ? preloadedRow : getPuzzleRowBySlot(db, slot),
+    preloadedActiveSlots !== undefined ? preloadedActiveSlots : getActiveSlots(db),
+  ]);
+  if (!row) return null;
 
   const activeIndex = activeSlots.indexOf(slot);
-  if (activeIndex === -1) {
-    return null;
-  }
+  if (activeIndex === -1) return null;
 
-  const displayNumber = activeIndex + 1;
-  const totalActive = activeSlots.length;
   const centerNormalized = row.center.trim().toLowerCase();
   const outerLetters = parseOuterLetters(row.letters, centerNormalized);
   const computed = await resolveOrBackfillPuzzleData(db, row, airDateToFreeze ?? null);
@@ -345,26 +344,29 @@ export async function getFullPuzzleBySlot(
     letters: outerLetters,
     all_letters: row.letters,
     slot: row.slot,
-    display_number: displayNumber,
-    total_puzzles: totalActive,
+    display_number: activeIndex + 1,
+    total_puzzles: activeSlots.length,
     ...computed,
   };
 }
 
-/**
- * Resolve the active puzzle for a given date (or today in Helsinki) and return its full data.
- */
+/** Resolve the active puzzle for a given date (or today in Helsinki) and return its full data. */
 export async function getFullPuzzleForDate(
   db: Kysely<Database>,
   dateStr: string | Date = new Date(),
 ): Promise<FullPuzzleData | null> {
   const [activeSlots, epochDateStr] = await Promise.all([getActiveSlots(db), getEpochDate(db)]);
   const slot = computePuzzleSlotForDate(activeSlots, epochDateStr, dateStr);
-  if (slot === null) {
-    return null;
-  }
-  const airDate = getScheduledAirDateIfReached(activeSlots, epochDateStr, slot);
-  return getFullPuzzleBySlot(db, slot, activeSlots, undefined, airDate);
+  if (slot === null) return null;
+
+  const row = await getPuzzleRowBySlot(db, slot);
+  if (!row) return null;
+
+  const airDate = getScheduledAirDateIfReached(activeSlots, epochDateStr, slot, undefined, {
+    frozenAt: row.frozen_at,
+    createdAt: row.created_at,
+  });
+  return getFullPuzzleBySlot(db, slot, activeSlots, row, airDate);
 }
 
 /**

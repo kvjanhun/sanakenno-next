@@ -84,7 +84,7 @@ export async function listUnfrozenActivePuzzles(
   const [rows, epochDate] = await Promise.all([
     db
       .selectFrom('puzzles')
-      .select(['slot', 'letters', 'center', 'frozen_at'])
+      .select(['slot', 'letters', 'center', 'frozen_at', 'created_at'])
       .where('is_active', '=', 1)
       .orderBy('slot', 'asc')
       .execute(),
@@ -96,7 +96,10 @@ export async function listUnfrozenActivePuzzles(
 
   for (const row of rows) {
     const slot = Number(row.slot);
-    const airDate = getScheduledAirDateIfReached(activeSlots, epochDate, slot, todayHelsinki);
+    const airDate = getScheduledAirDateIfReached(activeSlots, epochDate, slot, todayHelsinki, {
+      frozenAt: row.frozen_at,
+      createdAt: row.created_at,
+    });
     if (!isPuzzleFrozen(row.frozen_at, airDate)) {
       unfrozen.push({
         slot,
@@ -213,7 +216,7 @@ export async function freezeReachedPuzzlesAndRollbackPostFreezeCustomWordsAsync(
   const [activeRows, epochDate, hasWordDecisions] = await Promise.all([
     db
       .selectFrom('puzzles')
-      .select(['slot', 'letters', 'center', 'frozen_at', 'computed_data'])
+      .select(['slot', 'letters', 'center', 'frozen_at', 'created_at', 'computed_data'])
       .where('is_active', '=', 1)
       .orderBy('slot', 'asc')
       .execute(),
@@ -251,7 +254,10 @@ export async function freezeReachedPuzzlesAndRollbackPostFreezeCustomWordsAsync(
 
   for (const row of activeRows) {
     const slot = Number(row.slot);
-    const airDate = getScheduledAirDateIfReached(activeSlots, epochDate, slot, todayHelsinki);
+    const airDate = getScheduledAirDateIfReached(activeSlots, epochDate, slot, todayHelsinki, {
+      frozenAt: row.frozen_at,
+      createdAt: row.created_at,
+    });
     if (airDate === null) continue;
 
     const postFreezeWords = new Set<string>();

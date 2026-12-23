@@ -232,9 +232,30 @@ export async function getHardestWordsAcrossPuzzles(
   db: Kysely<Database>,
   options: HardestWordsOptions,
 ): Promise<AdminHardestWordsResponse> {
+  const qualifyingRows = await db
+    .selectFrom('word_finds')
+    .select('puzzle_number')
+    .groupBy('puzzle_number')
+    .having((eb) => eb.fn.max('count'), '>=', 5)
+    .execute();
+
+  const qualifyingSlots = qualifyingRows.map((r) => Number(r.puzzle_number));
+  if (qualifyingSlots.length === 0) {
+    return { puzzles_analyzed: 0, words: [] };
+  }
+
   const [findRows, activePuzzles, blockedRows] = await Promise.all([
-    db.selectFrom('word_finds').select(['puzzle_number', 'word', 'count']).execute(),
-    db.selectFrom('puzzles').select(['slot', 'computed_data']).where('is_active', '=', 1).execute(),
+    db
+      .selectFrom('word_finds')
+      .select(['puzzle_number', 'word', 'count'])
+      .where('puzzle_number', 'in', qualifyingSlots)
+      .execute(),
+    db
+      .selectFrom('puzzles')
+      .select(['slot', 'computed_data'])
+      .where('is_active', '=', 1)
+      .where('slot', 'in', qualifyingSlots)
+      .execute(),
     db.selectFrom('blocked_words').select('word').execute(),
   ]);
   const blockedSet = new Set(blockedRows.map((r) => normalizeWord(r.word)));

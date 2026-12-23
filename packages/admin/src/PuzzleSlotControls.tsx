@@ -48,6 +48,7 @@ interface PuzzleSlotControlsProps {
   onCenterSelect: (center: string) => void;
   onSave: () => void;
   onForceSaveCurrent?: () => void;
+  onCloneAsNew?: () => void;
   onRestore: () => void;
   onDelete: () => void;
   onDeleteForm?: () => void;
@@ -99,6 +100,7 @@ export function PuzzleSlotControls({
   onCenterSelect,
   onSave,
   onForceSaveCurrent,
+  onCloneAsNew,
   onRestore,
   onDelete,
   onDeleteForm,
@@ -301,14 +303,17 @@ export function PuzzleSlotControls({
               max={totalPuzzles || 9999}
               placeholder="#"
               value={swapTarget}
+              disabled={isFrozen || loading}
+              title={isFrozen ? 'Jäädytettyä peliä ei voi vaihtaa toisen slotin kanssa' : undefined}
               onChange={(e) => onSwapTargetChange(e.target.value)}
-              className={`w-20 px-2 text-center tabular-nums py-1 ${ADMIN_INPUT_CLASS} ${ADMIN_NO_SPINNER_CLASS}`}
+              className={`w-20 px-2 text-center tabular-nums py-1 disabled:opacity-50 disabled:cursor-not-allowed ${ADMIN_INPUT_CLASS} ${ADMIN_NO_SPINNER_CLASS}`}
               style={ADMIN_INPUT_STYLE}
             />
             <button
               type="button"
               onClick={onSwap}
-              disabled={!swapTarget || loading}
+              disabled={!swapTarget || loading || isFrozen}
+              title={isFrozen ? 'Jäädytettyä peliä ei voi vaihtaa toisen slotin kanssa' : undefined}
               className={adminButtonClass('sm')}
               style={adminButtonStyle('secondary', 'primary')}
             >
@@ -330,17 +335,34 @@ export function PuzzleSlotControls({
             </button>
           )}
 
+          {isFrozen && isDirty && onCloneAsNew && (
+            <button
+              type="button"
+              onClick={onCloneAsNew}
+              disabled={saving}
+              className={adminButtonClass('sm')}
+              style={adminButtonStyle('primary')}
+            >
+              Luo uutena pelinä
+            </button>
+          )}
+
           <button
             type="button"
             onClick={onSave}
-            disabled={!isDirty || saving}
+            disabled={!isDirty || saving || isFrozen}
+            title={
+              isFrozen
+                ? 'Jäädytettyä peliä ei voi muokata paikallaan — käytä "Luo uutena pelinä"'
+                : undefined
+            }
             className={adminButtonClass('sm')}
             style={adminButtonStyle('primary')}
           >
             Tallenna muutokset
           </button>
 
-          {currentForceRequired && onForceSaveCurrent && (
+          {!isFrozen && currentForceRequired && onForceSaveCurrent && (
             <button
               type="button"
               onClick={onForceSaveCurrent}
@@ -357,7 +379,8 @@ export function PuzzleSlotControls({
               <button
                 type="button"
                 onClick={onDelete}
-                disabled={saving}
+                disabled={saving || isFrozen}
+                title={isFrozen ? 'Jäädytettyä peliä ei voi poistaa kierrosta' : undefined}
                 className={adminButtonClass('sm')}
                 style={adminButtonStyle('danger')}
               >
@@ -382,7 +405,9 @@ export function PuzzleSlotControls({
           className="block text-[11px] font-semibold uppercase tracking-wider"
           style={{ color: 'var(--color-text-secondary)' }}
         >
-          Keskuskirjaimen variaatiot (klikkaa vaihtaaksesi)
+          {isFrozen
+            ? 'Keskuskirjaimen variaatiot (esikatselu — jäädytettyä peliä ei voi muokata paikallaan)'
+            : 'Keskuskirjaimen variaatiot (klikkaa vaihtaaksesi)'}
         </span>
         <VariationsGrid
           variations={variations}

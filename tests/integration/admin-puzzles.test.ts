@@ -6,6 +6,7 @@ import {
   DUMMY_HASH,
   resetLoginRateLimit,
 } from '../../packages/server/src/features/admin-auth/admin-auth.routes.js';
+import { addDaysToIsoDate } from '../../packages/server/src/features/puzzle/puzzle-rotation.js';
 import {
   DEFAULT_SEED_WORDS,
   setWordlist,
@@ -36,9 +37,10 @@ describe('Admin Auth & Puzzle Editor (Kysely + Hono integration)', () => {
       ])
       .execute();
 
+    // epoch_date = today -> slot 1 is frozen (today), slots 2 & 3 are unfrozen future
     await harness.db
       .insertInto('config')
-      .values({ key: 'epoch_date', value: '2026-01-01' })
+      .values({ key: 'epoch_date', value: getHelsinkiDateString() })
       .execute();
 
     // Login as admin
@@ -256,25 +258,25 @@ describe('Admin Auth & Puzzle Editor (Kysely + Hono integration)', () => {
       expect([1, 3]).toContain(slotsData.today_slot);
     });
 
-    it('swaps two puzzle slots including precomputed computed_data', async () => {
+    it('swaps two unfrozen puzzle slots including precomputed computed_data', async () => {
       await harness.client.api.admin.puzzle.center.$post(
-        { json: { slot: 1, center: 'a' } },
+        { json: { slot: 2, center: 'n' } },
         { headers: adminHeaders() },
       );
       await harness.client.api.admin.puzzle.center.$post(
-        { json: { slot: 2, center: 'n' } },
+        { json: { slot: 3, center: 'k' } },
         { headers: adminHeaders() },
       );
       const before = await harness.db
         .selectFrom('puzzles')
         .select(['slot', 'computed_data'])
-        .where('slot', 'in', [1, 2])
+        .where('slot', 'in', [2, 3])
         .execute();
-      const before1 = before.find((r) => r.slot === 1)?.computed_data;
       const before2 = before.find((r) => r.slot === 2)?.computed_data;
+      const before3 = before.find((r) => r.slot === 3)?.computed_data;
 
       const swapRes = await harness.client.api.admin.puzzle.swap.$post(
-        { json: { slotA: 1, slotB: 2 } },
+        { json: { slotA: 2, slotB: 3 } },
         { headers: adminHeaders() },
       );
       expect(swapRes.status).toBe(200);
@@ -282,47 +284,47 @@ describe('Admin Auth & Puzzle Editor (Kysely + Hono integration)', () => {
       const after = await harness.db
         .selectFrom('puzzles')
         .selectAll()
-        .where('slot', 'in', [1, 2])
+        .where('slot', 'in', [2, 3])
         .execute();
-      const p1 = after.find((r) => r.slot === 1);
       const p2 = after.find((r) => r.slot === 2);
+      const p3 = after.find((r) => r.slot === 3);
 
-      expect(p1?.center).toBe('n');
-      expect(p2?.center).toBe('a');
-      expect(p1?.computed_data).toBe(before2);
-      expect(p2?.computed_data).toBe(before1);
+      expect(p2?.center).toBe('k');
+      expect(p3?.center).toBe('n');
+      expect(p2?.computed_data).toBe(before3);
+      expect(p3?.computed_data).toBe(before2);
 
       // Refuses swapping with a missing or soft-deleted slot with 404
       const missingSwap = await harness.client.api.admin.puzzle.swap.$post(
-        { json: { slotA: 1, slotB: 999 } },
+        { json: { slotA: 2, slotB: 999 } },
         { headers: adminHeaders() },
       );
       expect(missingSwap.status).toBe(404);
 
-      await harness.db.updateTable('puzzles').set({ is_active: 0 }).where('slot', '=', 2).execute();
+      await harness.db.updateTable('puzzles').set({ is_active: 0 }).where('slot', '=', 3).execute();
       const inactiveSwap = await harness.client.api.admin.puzzle.swap.$post(
-        { json: { slotA: 1, slotB: 2 } },
+        { json: { slotA: 2, slotB: 3 } },
         { headers: adminHeaders() },
       );
       expect(inactiveSwap.status).toBe(404);
     });
 
-    it('changes center letter for a puzzle slot', async () => {
+    it('changes center letter for an unfrozen future puzzle slot', async () => {
       const centerRes = await harness.client.api.admin.puzzle.center.$post(
-        { json: { slot: 1, center: 'i' } },
+        { json: { slot: 3, center: 'i' } },
         { headers: adminHeaders() },
       );
       expect(centerRes.status).toBe(200);
 
-      const p1 = await harness.db
+      const p3 = await harness.db
         .selectFrom('puzzles')
         .selectAll()
-        .where('slot', '=', 1)
+        .where('slot', '=', 3)
         .executeTakeFirst();
-      expect(p1?.center).toBe('i');
-      expect(p1?.max_score).toBeGreaterThan(0);
-      expect(p1?.computed_data).toBeTruthy();
-      expect((JSON.parse(p1!.computed_data!) as { words: string[] }).words).toContain('aika');
+      expect(p3?.center).toBe('i');
+      expect(p3?.max_score).toBeGreaterThan(0);
+      expect(p3?.computed_data).toBeTruthy();
+      expect((JSON.parse(p3!.computed_data!) as { words: string[] }).words).toContain('aika');
     });
 
     it('fetches puzzle variations by slot and display_number with neighbour slots', async () => {
@@ -360,19 +362,19 @@ describe('Admin Auth & Puzzle Editor (Kysely + Hono integration)', () => {
       expect(skipData.next_slot).toBe(3);
     });
 
-    it('allows slot 0 creation, updates, and swaps', async () => {
-      // Save puzzle into slot 0
+    it('allows slot 0 creation and fetches before any slot is frozen', async () => {
+      await harness.db
+        .updateTable('config')
+        .set({ value: addDaysToIsoDate(getHelsinkiDateString(), 1) })
+        .where('key', '=', 'epoch_date')
+        .execute();
       const save0Res = await harness.client.api.admin.puzzle.$post(
-        {
-          json: { slot: 0, letters: 'e,h,l,m,o,r,u', center: 'e' },
-        },
+        { json: { slot: 0, letters: 'e,h,l,m,o,r,u', center: 'e' } },
         { headers: adminHeaders() },
       );
       expect(save0Res.status).toBe(200);
-      const save0Data = (await save0Res.json()) as { slot: number };
-      expect(save0Data.slot).toBe(0);
+      expect(((await save0Res.json()) as { slot: number }).slot).toBe(0);
 
-      // Verify slot 0 can be fetched by slot
       const var0Res = await harness.client.api.admin.puzzle.variations.$get(
         { query: { slot: '0' } },
         { headers: adminHeaders() },
@@ -386,13 +388,6 @@ describe('Admin Auth & Puzzle Editor (Kysely + Hono integration)', () => {
 
   describe('Word Blocking & Preview', () => {
     it('blocks a word, recomputes unfrozen future puzzles while keeping frozen puzzles intact, rejects duplicates with 409, and unblocks', async () => {
-      // epoch_date = today -> slot 1 is frozen (today); slot 3 is future (unfrozen, contains 'kana')
-      await harness.db
-        .updateTable('config')
-        .set({ value: getHelsinkiDateString() })
-        .where('key', '=', 'epoch_date')
-        .execute();
-
       await harness.client.api.admin.puzzle.center.$post(
         { json: { slot: 3, center: 'k' } },
         { headers: adminHeaders() },

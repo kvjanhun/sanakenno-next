@@ -142,7 +142,7 @@ describe('Daily Puzzle & Archive RPC (Kysely + Hono integration)', () => {
       expect(healthLastDay.days_remaining).toBe(1);
       expect(healthLastDay.total_puzzles).toBe(3);
 
-      // Advance to rollover day 2026-01-04 -> index 0 (slot 1) -> full cycle of 3 days remaining
+      // Advance to rollover day 2026-01-04 (daysSinceEpoch === totalActive) -> 0 fresh days remaining
       vi.setSystemTime(new Date('2026-01-04T10:00:00Z'));
       let healthQueries = 0;
       const countedDb = harness.db.withPlugin({
@@ -168,18 +168,19 @@ describe('Daily Puzzle & Archive RPC (Kysely + Hono integration)', () => {
         engine: 'kysely-sqlite',
         version: APP_VERSION,
         total_puzzles: 3,
-        days_remaining: 3,
+        days_remaining: 0,
         timezone: 'Europe/Helsinki',
       });
       // Only 2 parallel queries: active slots + epoch date (no separate countActivePuzzles or duplicate getActiveSlots)
       expect(healthQueries).toBe(2);
 
-      // When slot 0 is active (played last in the cycle), computeDaysRemainingInCycle returns totalActive on day 1 and 1 on the final day
+      // When slot 0 is active (played last in the cycle), computeDaysRemainingInCycle counts down from totalActive to 1 and reaches 0 on wrap
       const { computeDaysRemainingInCycle } =
         await import('../../packages/server/src/features/puzzle/puzzle.queries.js');
       expect(computeDaysRemainingInCycle([0, 1, 2], '2026-01-01', '2026-01-01')).toBe(3);
       expect(computeDaysRemainingInCycle([0, 1, 2], '2026-01-01', '2026-01-02')).toBe(2);
       expect(computeDaysRemainingInCycle([0, 1, 2], '2026-01-01', '2026-01-03')).toBe(1);
+      expect(computeDaysRemainingInCycle([0, 1, 2], '2026-01-01', '2026-01-04')).toBe(0);
     });
   });
 

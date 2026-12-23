@@ -1,13 +1,10 @@
 import { zValidator } from '@hono/zod-validator';
 import {
-  AdminBlockWordPayloadSchema,
   AdminPreviewPayloadSchema,
   AdminPuzzleCenterPayloadSchema,
   AdminPuzzleSavePayloadSchema,
   AdminPuzzleSwapPayloadSchema,
-  AdminScheduleQuerySchema,
   AdminVariationsQuerySchema,
-  getHelsinkiDateString,
 } from '@sanakenno/shared';
 import { Hono } from 'hono';
 import type { Kysely } from 'kysely';
@@ -22,7 +19,6 @@ import {
 } from '../admin-auth/admin-auth.middleware.js';
 import { insertAdminLog } from '../admin-auth/admin-auth.queries.js';
 import { getWordlistsConfig } from '../puzzle/custom-words.queries.js';
-import { recomputeActivePuzzlesAffectedByWordsAsync } from '../puzzle/puzzle-freeze.queries.js';
 import {
   getScheduledAirDateIfReached,
   isPuzzleFrozen,
@@ -35,21 +31,18 @@ import {
   nextFreeSlot,
   totalPuzzles,
 } from '../puzzle/puzzle.queries.js';
-import { isValidIsoCalendarDate } from '../puzzle/puzzle.routes.js';
 import {
   computePuzzle,
   computeVariations,
   FINNISH_LETTERS,
   parseComputedPuzzleData,
 } from '../puzzle/wordlist.js';
+import { createAdminBlockedRoutes } from './admin-blocked.routes.js';
 import {
-  buildAdminSchedule,
-  deleteBlockedWord,
+  assertSlotMutable,
   deriveNeighbourSlotsFromActive,
   findDuplicateConflicts,
-  getBlockedWordsList,
   getPuzzleBySlot,
-  insertBlockedWord,
   insertOrUpdatePuzzle,
   normalizeLettersKey,
   parseAdminLetters as parseLetters,
@@ -97,20 +90,21 @@ export function createAdminPuzzleRoutes(db: Kysely<Database>) {
         const lettersString = letters.join(',');
 
         const saveResult = await runImmediateTransactionWithRetry(db, async (trx) => {
+          if (requestedSlot !== undefined) {
+            const mutability = await assertSlotMutable(trx, requestedSlot);
+            if (!mutability.ok) {
+              return { kind: 'frozen' as const, error: mutability.error };
+            }
+          }
+
           const conflicts = await findDuplicateConflicts(trx, lettersKey, requestedSlot);
           const exact = conflicts.find((conflict) => conflict.center === center);
           if (exact) {
-            return {
-              kind: 'exact_conflict' as const,
-              conflict: exact,
-            };
+            return { kind: 'exact_conflict' as const, conflict: exact };
           }
 
           if (conflicts.length > 0 && !force) {
-            return {
-              kind: 'force_required' as const,
-              conflict: conflicts[0]!,
-            };
+            return { kind: 'force_required' as const, conflict: conflicts[0]! };
           }
 
           const targetSlot = requestedSlot ?? (await nextFreeSlot(trx));
@@ -121,11 +115,12 @@ export function createAdminPuzzleRoutes(db: Kysely<Database>) {
             requestedSlot !== undefined ? 'update_puzzle' : 'create_puzzle',
             `slot=${targetSlot},letters=${lettersString},center=${center}`,
           );
-          return {
-            kind: 'saved' as const,
-            targetSlot,
-          };
+          return { kind: 'saved' as const, targetSlot };
         });
+
+        if (saveResult.kind === 'frozen') {
+          return c.json({ error: saveResult.error }, 409);
+        }
 
         if (saveResult.kind === 'exact_conflict') {
           return c.json(
@@ -152,14 +147,13 @@ export function createAdminPuzzleRoutes(db: Kysely<Database>) {
         const activeSlots = await getActiveSlots(db);
         const activeIndex = activeSlots.indexOf(targetSlot);
         const displayNumber = activeIndex === -1 ? targetSlot + 1 : activeIndex + 1;
-        const total = activeSlots.length;
 
         return c.json(
           {
             status: 'saved' as const,
             slot: targetSlot,
             display_number: displayNumber,
-            total_puzzles: total,
+            total_puzzles: activeSlots.length,
             letters,
             center,
             is_new: requestedSlot === undefined,
@@ -175,15 +169,26 @@ export function createAdminPuzzleRoutes(db: Kysely<Database>) {
         return c.json({ error: 'Virheellinen slotti' }, 400);
       }
 
-      const existing = await getPuzzleBySlot(db, slot);
-      if (!existing || existing.is_active === 0) {
-        return c.json({ error: 'Peliä ei löydy tai se on jo poistettu' }, 404);
-      }
-
-      await runImmediateTransactionWithRetry(db, async (trx) => {
+      const deleteResult = await runImmediateTransactionWithRetry(db, async (trx) => {
+        const existing = await getPuzzleBySlot(trx, slot);
+        if (!existing || existing.is_active === 0) {
+          return { kind: 'not_found' as const };
+        }
+        const mutability = await assertSlotMutable(trx, slot);
+        if (!mutability.ok) {
+          return { kind: 'frozen' as const, error: mutability.error };
+        }
         await softDeletePuzzle(trx, slot);
         await insertAdminLog(trx, admin.adminId, 'delete_puzzle', `slot=${slot}`);
+        return { kind: 'deleted' as const };
       });
+
+      if (deleteResult.kind === 'not_found') {
+        return c.json({ error: 'Peliä ei löydy tai se on jo poistettu' }, 404);
+      }
+      if (deleteResult.kind === 'frozen') {
+        return c.json({ error: deleteResult.error }, 409);
+      }
 
       const total = await totalPuzzles(db);
       return c.json({ status: 'deleted' as const, slot, total_puzzles: total }, 200);
@@ -198,19 +203,35 @@ export function createAdminPuzzleRoutes(db: Kysely<Database>) {
       async (c) => {
         const admin = c.get('admin');
         const body = c.req.valid('json');
-
         const slotA = (body.slotA ?? body.slot_a)!;
         const slotB = (body.slotB ?? body.slot_b)!;
 
-        const swapped = await runImmediateTransactionWithRetry(db, async (trx) => {
+        const swapResult = await runImmediateTransactionWithRetry(db, async (trx) => {
+          const [pA, pB] = await Promise.all([
+            getPuzzleBySlot(trx, slotA),
+            getPuzzleBySlot(trx, slotB),
+          ]);
+          if (!pA || pA.is_active === 0 || !pB || pB.is_active === 0) {
+            return { kind: 'not_found' as const };
+          }
+          const [mutA, mutB] = await Promise.all([
+            assertSlotMutable(trx, slotA),
+            assertSlotMutable(trx, slotB),
+          ]);
+          if (!mutA.ok) return { kind: 'frozen' as const, error: mutA.error };
+          if (!mutB.ok) return { kind: 'frozen' as const, error: mutB.error };
+
           const ok = await swapPuzzles(trx, slotA, slotB);
-          if (!ok) return false;
+          if (!ok) return { kind: 'not_found' as const };
           await insertAdminLog(trx, admin.adminId, 'swap_puzzles', `slotA=${slotA},slotB=${slotB}`);
-          return true;
+          return { kind: 'swapped' as const };
         });
 
-        if (!swapped) {
+        if (swapResult.kind === 'not_found') {
           return c.json({ error: 'Molemmat aktiiviset pelit vaaditaan vaihtoon' }, 404);
+        }
+        if (swapResult.kind === 'frozen') {
+          return c.json({ error: swapResult.error }, 409);
         }
 
         return c.json({ status: 'swapped' as const, slotA, slotB }, 200);
@@ -229,17 +250,19 @@ export function createAdminPuzzleRoutes(db: Kysely<Database>) {
         const slot = body.slot;
         const center = body.center.trim().toLowerCase();
 
-        const existing = await getPuzzleBySlot(db, slot);
-        if (!existing || existing.is_active === 0) {
-          return c.json({ error: 'Peliä ei löydy' }, 404);
-        }
-
-        const letters = parseLetters(existing.letters);
-        if (!letters || !letters.includes(center)) {
-          return c.json({ error: 'Keskuskirjaimen on oltava yksi pelin kirjaimista' }, 400);
-        }
-
-        await runImmediateTransactionWithRetry(db, async (trx) => {
+        const centerResult = await runImmediateTransactionWithRetry(db, async (trx) => {
+          const existing = await getPuzzleBySlot(trx, slot);
+          if (!existing || existing.is_active === 0) {
+            return { kind: 'not_found' as const };
+          }
+          const letters = parseLetters(existing.letters);
+          if (!letters || !letters.includes(center)) {
+            return { kind: 'invalid_center' as const };
+          }
+          const mutability = await assertSlotMutable(trx, slot);
+          if (!mutability.ok) {
+            return { kind: 'frozen' as const, error: mutability.error };
+          }
           await updatePuzzleCenter(trx, slot, center);
           await insertAdminLog(
             trx,
@@ -247,7 +270,18 @@ export function createAdminPuzzleRoutes(db: Kysely<Database>) {
             'change_center',
             `slot=${slot},center=${center}`,
           );
+          return { kind: 'updated' as const };
         });
+
+        if (centerResult.kind === 'not_found') {
+          return c.json({ error: 'Peliä ei löydy' }, 404);
+        }
+        if (centerResult.kind === 'invalid_center') {
+          return c.json({ error: 'Keskuskirjaimen on oltava yksi pelin kirjaimista' }, 400);
+        }
+        if (centerResult.kind === 'frozen') {
+          return c.json({ error: centerResult.error }, 409);
+        }
 
         return c.json({ status: 'updated' as const, slot, center }, 200);
       },
@@ -317,11 +351,18 @@ export function createAdminPuzzleRoutes(db: Kysely<Database>) {
 
         const airDate =
           puzzle.is_active === 1
-            ? getScheduledAirDateIfReached(activeSlots, epochDate, slot)
+            ? getScheduledAirDateIfReached(activeSlots, epochDate, slot, undefined, {
+                frozenAt: puzzle.frozen_at,
+                createdAt: puzzle.created_at,
+              })
             : null;
         const isFrozen = isPuzzleFrozen(puzzle.frozen_at, airDate);
         const frozenAt = resolveEffectiveFrozenAt(puzzle.frozen_at, airDate);
-        const frozenComputed = isFrozen ? parseComputedPuzzleData(puzzle.computed_data) : null;
+        const parsedComputed = parseComputedPuzzleData(puzzle.computed_data);
+        const savedComputed =
+          parsedComputed ??
+          computePuzzle(letters, puzzle.center, wordlists.blockedWords, wordlists.extraWords);
+        const frozenComputed = isFrozen ? parsedComputed : null;
 
         const variations = computeVariations(
           letters,
@@ -358,6 +399,8 @@ export function createAdminPuzzleRoutes(db: Kysely<Database>) {
             is_active: puzzle.is_active === 1,
             is_frozen: isFrozen,
             frozen_at: frozenAt,
+            saved_words: savedComputed.words,
+            saved_max_score: savedComputed.max_score,
             ...(frozenComputed
               ? { frozen_words: frozenComputed.words, frozen_max_score: frozenComputed.max_score }
               : {}),
@@ -373,7 +416,7 @@ export function createAdminPuzzleRoutes(db: Kysely<Database>) {
         }
         const { blockedWords, extraWords } = await getWordlistsConfig(db);
         const variations = computeVariations(letters, blockedWords, extraWords);
-        return c.json({ variations }, 200);
+        return c.json({ slot: null, variations }, 200);
       }
 
       return c.json({ error: 'Slotti, pelinumero tai kirjaimet vaaditaan' }, 400);
@@ -416,69 +459,5 @@ export function createAdminPuzzleRoutes(db: Kysely<Database>) {
         );
       },
     )
-    .get('/blocked', async (c) => {
-      const blocked = await getBlockedWordsList(db);
-      return c.json({ blocked }, 200);
-    })
-    .post(
-      '/block',
-      zValidator('json', AdminBlockWordPayloadSchema, zodErrorHook('Estettävä sana vaaditaan')),
-      async (c) => {
-        const admin = c.get('admin');
-        const body = c.req.valid('json');
-        const word = body.word.trim().toLowerCase();
-
-        const inserted = await runImmediateTransactionWithRetry(db, async (trx) => {
-          const ok = await insertBlockedWord(trx, word);
-          if (!ok) return false;
-          await insertAdminLog(trx, admin.adminId, 'block_word', `word=${word}`);
-          return true;
-        });
-
-        if (!inserted) {
-          return c.json({ error: 'Sana on jo estetty' }, 409);
-        }
-
-        const affectedPuzzles = await recomputeActivePuzzlesAffectedByWordsAsync(db, [word]);
-
-        return c.json({ status: 'blocked' as const, word, affected_puzzles: affectedPuzzles }, 200);
-      },
-    )
-    .delete('/block/:id', async (c) => {
-      const admin = c.get('admin');
-      const id = Number(c.req.param('id'));
-      if (!Number.isInteger(id) || id <= 0) {
-        return c.json({ error: 'Virheellinen tunniste' }, 400);
-      }
-
-      const deletedWord = await runImmediateTransactionWithRetry(db, async (trx) => {
-        const word = await deleteBlockedWord(trx, id);
-        if (!word) return null;
-        await insertAdminLog(trx, admin.adminId, 'unblock_word', `id=${id},word=${word}`);
-        return word;
-      });
-
-      if (!deletedWord) {
-        return c.json({ error: 'Estettyä sanaa ei löydy' }, 404);
-      }
-
-      const affectedPuzzles = await recomputeActivePuzzlesAffectedByWordsAsync(db, [deletedWord]);
-
-      return c.json({ status: 'unblocked' as const, id, affected_puzzles: affectedPuzzles }, 200);
-    })
-    .get('/schedule', zValidator('query', AdminScheduleQuerySchema), async (c) => {
-      const query = c.req.valid('query') ?? {};
-      const requestedDays = parseInt(query.days || '14', 10);
-      const days = Math.min(90, Math.max(1, Number.isFinite(requestedDays) ? requestedDays : 14));
-      const todayStr = getHelsinkiDateString();
-      const startParam = query.start;
-
-      if (startParam !== undefined && startParam !== '' && !isValidIsoCalendarDate(startParam)) {
-        return c.json({ error: 'Virheellinen aloituspäivämäärä' }, 400);
-      }
-
-      const startDateStr = startParam && startParam !== '' ? startParam : todayStr;
-      const result = await buildAdminSchedule(db, startDateStr, days, todayStr);
-      return c.json(result, 200);
-    });
+    .route('/', createAdminBlockedRoutes(db));
 }

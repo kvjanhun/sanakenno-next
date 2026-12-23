@@ -204,13 +204,16 @@ export function createAdminSuggestionsRoutes(db: Kysely<Database>) {
         return c.json({ error: 'Hylättyä ehdotusta ei löydy' }, 404);
       }
 
-      return c.json({
-        status: 'restored',
-        id,
-        letters_key: row.letters_key,
-        letters: Array.from(row.letters_key),
-        center: row.center,
-        rejected_at: row.rejected_at,
-      });
+      return c.json(
+        {
+          status: 'restored' as const,
+          id,
+          letters_key: row.letters_key,
+          letters: Array.from(row.letters_key),
+          center: row.center,
+          rejected_at: row.rejected_at,
+        },
+        200,
+      );
     });
 }

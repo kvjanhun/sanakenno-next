@@ -79,12 +79,7 @@ export function usePuzzleEditorQueries(
       letters: string | string[];
       center: string;
       force?: boolean;
-    }) => {
-      return (await adminSavePuzzle(csrfToken!, payload)) as {
-        slot: number;
-        display_number: number;
-      };
-    },
+    }) => adminSavePuzzle(csrfToken!, payload),
     onSuccess: async () => {
       await refreshAll();
     },

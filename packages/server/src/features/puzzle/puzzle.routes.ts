@@ -16,6 +16,7 @@ import {
   getActiveSlots,
   getEpochDate,
   getFullPuzzleBySlot,
+  getPuzzleRowBySlot,
   getSlotScheduleInfo,
 } from './puzzle.queries.js';
 import { getScheduledAirDateIfReached } from './puzzle-rotation.js';
@@ -80,13 +81,19 @@ export function createPuzzleRoutes(db: Kysely<Database>) {
           return c.json({ error: 'Puzzle not found' }, 404);
         }
 
+        const row = await getPuzzleRowBySlot(db, slot);
+        if (!row) {
+          return c.json({ error: 'Puzzle not found' }, 404);
+        }
+
         const airDate = getScheduledAirDateIfReached(
           activeSlots,
           epochDateStr,
           slot,
           todayHelsinki,
+          { frozenAt: row.frozen_at, createdAt: row.created_at },
         );
-        const data = await getFullPuzzleBySlot(db, slot, activeSlots, undefined, airDate);
+        const data = await getFullPuzzleBySlot(db, slot, activeSlots, row, airDate);
         if (!data) {
           return c.json({ error: 'Puzzle not found' }, 404);
         }

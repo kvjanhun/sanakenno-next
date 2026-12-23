@@ -10,6 +10,25 @@ import {
 } from '../../packages/server/src/features/puzzle/wordlist.js';
 import { createTestHarness } from '../../packages/server/src/testing.js';
 
+const SUGGESTION_TEST_WORDS = [
+  ...DEFAULT_SEED_WORDS,
+  // aekmnos words (pangram: kaamoksen)
+  'kamo',
+  'sako',
+  'omena',
+  'masa',
+  'maksa',
+  'kama',
+  'kaamoksen',
+  // eilmors words (pangram: reilomies)
+  'melo',
+  'meri',
+  'liesi',
+  'mies',
+  'mieli',
+  'reilomies',
+];
+
 describe('Admin Suggestions & Combinations (Kysely + Hono integration)', () => {
   let harness: Awaited<ReturnType<typeof createTestHarness>>;
   let sessionCookie: string;
@@ -18,7 +37,7 @@ describe('Admin Suggestions & Combinations (Kysely + Hono integration)', () => {
   beforeEach(async () => {
     resetLoginRateLimit();
     harness = await createTestHarness();
-    setWordlist(DEFAULT_SEED_WORDS);
+    setWordlist(SUGGESTION_TEST_WORDS);
 
     const hash = await argon2.hash('admin-suggestions-secret');
     await createAdminUser(harness.db, 'admin', hash);
@@ -167,7 +186,7 @@ describe('Admin Suggestions & Combinations (Kysely + Hono integration)', () => {
         'eilmors:e': 'ok',
       });
 
-      const res = await harness.app.request('/api/admin/suggestion', {
+      const res = await harness.app.request('/api/admin/suggestion?min_words=3', {
         headers: adminHeaders(),
       });
       expect(res.status).toBe(200);
@@ -193,7 +212,7 @@ describe('Admin Suggestions & Combinations (Kysely + Hono integration)', () => {
     });
 
     it('reads variations stored with Sanakenno 1.0 pangram_count key and skips declined suggestions', async () => {
-      setWordlist([...DEFAULT_SEED_WORDS, 'kaamoksen', 'reilomies']);
+      setWordlist(SUGGESTION_TEST_WORDS);
       await harness.db.deleteFrom('combinations').execute();
       await harness.db
         .insertInto('combinations')
@@ -230,7 +249,7 @@ describe('Admin Suggestions & Combinations (Kysely + Hono integration)', () => {
         'eilmors:e': 'good',
       });
 
-      const firstRes = await harness.app.request('/api/admin/suggestion', {
+      const firstRes = await harness.app.request('/api/admin/suggestion?min_words=3', {
         headers: adminHeaders(),
       });
       expect(firstRes.status).toBe(200);
@@ -244,7 +263,7 @@ describe('Admin Suggestions & Combinations (Kysely + Hono integration)', () => {
       expect(first.variations[0]?.pangrams).toBeGreaterThanOrEqual(1);
 
       const secondRes = await harness.app.request(
-        `/api/admin/suggestion?declined=${encodeURIComponent(`${first.letters_key}:${first.center}`)}`,
+        `/api/admin/suggestion?min_words=3&declined=${encodeURIComponent(`${first.letters_key}:${first.center}`)}`,
         { headers: adminHeaders() },
       );
       expect(secondRes.status).toBe(200);
@@ -297,7 +316,7 @@ describe('Admin Suggestions & Combinations (Kysely + Hono integration)', () => {
       };
       const spiedApp = createApp(spiedDb);
 
-      const res = await spiedApp.request('/api/admin/suggestion', {
+      const res = await spiedApp.request('/api/admin/suggestion?min_words=3', {
         headers: adminHeaders(),
       });
       expect(res.status).toBe(200);
@@ -330,6 +349,48 @@ describe('Admin Suggestions & Combinations (Kysely + Hono integration)', () => {
       expect(suggestion.reasons[0]).toContain('(lyhyt)');
       expect(suggestion.reasons[2]).toBe('Hyvä pangrammilaatu');
       expect(suggestion.reasons[3]).toContain('lyhyiden sanojen naapuri-osumat');
+    });
+
+    it('skips top candidate invalidated by blocked_words, recomputes variations with custom words, and re-suggests soft-deleted sets', async () => {
+      setSuggestionQualityForTesting({ 'aekmnos:a': 'good', 'eilmors:e': 'ok' });
+      // Block aekmnos's only pangram ('kaamoksen') and one eilmors word ('liesi'); accept custom eilmors word 'roimies'
+      await harness.db
+        .insertInto('blocked_words')
+        .values([{ word: 'kaamoksen' }, { word: 'liesi' }])
+        .execute();
+      await harness.db
+        .insertInto('word_decisions')
+        .values({ word: 'roimies', decision: 'accepted', decided_at: '2026-12-01 10:00:00' })
+        .execute();
+
+      const fallbackRes = await harness.app.request('/api/admin/suggestion?min_words=3', {
+        headers: adminHeaders(),
+      });
+      expect(fallbackRes.status).toBe(200);
+      const fallback = (await fallbackRes.json()) as {
+        letters_key: string;
+        center: string;
+        word_count: number;
+        pangrams: string[];
+        variations: Array<{ center: string; word_count: number; pangrams: number }>;
+      };
+      expect(fallback.letters_key).toBe('eilmors');
+      expect(fallback.pangrams).toEqual(['reilomies']);
+      // Live eilmors:e words = melo, meri, mies, mieli, reilomies, roimies (liesi excluded) = 6
+      expect(fallback.word_count).toBe(6);
+      const eVar = fallback.variations.find((v) => v.center === 'e');
+      expect(eVar?.word_count).toBe(6);
+      expect(eVar?.pangrams).toBe(1);
+
+      // Soft-delete slot 1 ('aeiklns') and leave only 'aeiklns' in combinations -> must be eligible again
+      await harness.db.updateTable('puzzles').set({ is_active: 0 }).where('slot', '=', 1).execute();
+      await harness.db.deleteFrom('combinations').where('letters', '!=', 'aeiklns').execute();
+      const resuggestRes = await harness.app.request('/api/admin/suggestion?min_words=3', {
+        headers: adminHeaders(),
+      });
+      expect(resuggestRes.status).toBe(200);
+      const resuggested = (await resuggestRes.json()) as { letters_key: string };
+      expect(resuggested.letters_key).toBe('aeiklns');
     });
   });
 
@@ -364,7 +425,7 @@ describe('Admin Suggestions & Combinations (Kysely + Hono integration)', () => {
 
       // GET /api/admin/suggestion?declined=aekmnos:m must skip BOTH persisted aekmnos:a AND query-param aekmnos:m
       const suggDuringReject = await harness.app.request(
-        '/api/admin/suggestion?declined=aekmnos%3Am',
+        '/api/admin/suggestion?min_words=3&declined=aekmnos%3Am',
         { headers: adminHeaders() },
       );
       expect(suggDuringReject.status).toBe(200);

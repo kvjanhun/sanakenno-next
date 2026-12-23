@@ -1,6 +1,7 @@
 import argon2 from 'argon2';
 import { getHelsinkiDateString } from '@sanakenno/shared';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { createApp } from '../../packages/server/src/app.js';
 import { createAdminUser } from '../../packages/server/src/features/admin-auth/admin-auth.queries.js';
 import { resetLoginRateLimit } from '../../packages/server/src/features/admin-auth/admin-auth.routes.js';
 import {
@@ -309,5 +310,54 @@ describe('Admin Word Review Queue & Custom Words (Kysely + Hono integration)', (
       .executeTakeFirstOrThrow();
     const parsedAfterFlip = JSON.parse(rowAfterFlip.computed_data!) as { words: string[] };
     expect(parsedAfterFlip.words).not.toContain('alasi');
+  });
+
+  it('pushes word_decisions and blocked_words exclusion into SQL while preserving normalization fallback', async () => {
+    await harness.db
+      .insertInto('word_decisions')
+      .values({ word: 'decidedword', decision: 'rejected', decided_at: '2026-12-01 10:00:00' })
+      .execute();
+    await harness.db
+      .insertInto('blocked_words')
+      .values({ word: 'paloovi' })
+      .onConflict((oc) => oc.column('word').doNothing())
+      .execute();
+    await harness.db
+      .insertInto('failed_guesses')
+      .values([
+        { word: 'decidedword', puzzle_date: '2026-12-01', count: 50 },
+        { word: 'paloovi', puzzle_date: '2026-12-01', count: 40 },
+        { word: 'palo-ovi', puzzle_date: '2026-12-01', count: 35 },
+        { word: 'alasi', puzzle_date: '2026-12-01', count: 12 },
+      ])
+      .execute();
+
+    const executedSql: string[] = [];
+    const spiedDb = harness.db.withPlugin({
+      transformQuery: (args) => args.node,
+      transformResult: (args) => Promise.resolve(args.result),
+    });
+    const executor = spiedDb.getExecutor();
+    const origExecute = executor.executeQuery.bind(executor);
+    executor.executeQuery = async (compiledQuery, queryId) => {
+      executedSql.push(compiledQuery.sql);
+      return origExecute(compiledQuery, queryId);
+    };
+    const spiedApp = createApp(spiedDb);
+
+    const res = await spiedApp.request('/api/admin/word-review/next', {
+      headers: adminHeaders(),
+    });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      candidate: { word: string } | null;
+      remaining_count: number;
+    };
+
+    expect(body.candidate?.word).toBe('alasi');
+    expect(body.remaining_count).toBe(1);
+    const failedGuessesSql = executedSql.find((sql) => sql.includes('FROM failed_guesses'));
+    expect(failedGuessesSql).toContain('NOT IN (SELECT word FROM word_decisions)');
+    expect(failedGuessesSql).toContain('NOT IN (SELECT word FROM blocked_words)');
   });
 });

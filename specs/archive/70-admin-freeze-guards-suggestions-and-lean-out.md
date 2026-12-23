@@ -1,6 +1,6 @@
 # Spec 70: Frozen Schedule Enforcement, Suggestion Accuracy & Admin Lean-Out
 
-Status: approved
+Status: shipped
 Branch: spec/70-admin-freeze-guards-suggestions-and-lean-out
 
 ## 1. Objective

@@ -343,7 +343,15 @@ describe('Public Telemetry Endpoints (Kysely + Hono integration)', () => {
       setWordlist([...DEFAULT_SEED_WORDS, 'eläinlääketieteellinen']);
       await harness.db
         .insertInto('puzzles')
-        .values([{ slot: 5, letters: 'e,i,k,l,n,t,ä', center: 'ä', is_active: 1 }])
+        .values([
+          {
+            slot: 5,
+            letters: 'e,i,k,l,n,t,ä',
+            center: 'ä',
+            is_active: 1,
+            frozen_at: '2026-01-02',
+          },
+        ])
         .execute();
       await harness.db
         .insertInto('config')

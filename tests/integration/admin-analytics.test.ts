@@ -1,5 +1,6 @@
 import argon2 from 'argon2';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { createApp } from '../../packages/server/src/app.js';
 import { createAdminUser } from '../../packages/server/src/features/admin-auth/admin-auth.queries.js';
 import { resetLoginRateLimit } from '../../packages/server/src/features/admin-auth/admin-auth.routes.js';
 import {
@@ -345,6 +346,80 @@ describe('Admin Analytics & Word Data (Kysely + Hono integration)', () => {
         words: Array<{ word: string }>;
       };
       expect(bodyAfter.words.find((w) => w.word === 'sanka')).toBeUndefined();
+    });
+
+    it('fetches computed_data strictly for qualifying played slots and short-circuits when no puzzle meets MAX(count) >= 5', async () => {
+      const computed1 = computePuzzle('a,e,i,k,l,n,s', 'a');
+      const computed4 = computePuzzle('e,h,i,k,n,o,s', 'n');
+
+      await harness.db
+        .updateTable('puzzles')
+        .set({
+          max_score: computed1.max_score,
+          word_count: computed1.hint_data.word_count,
+          pangram_count: computed1.hint_data.pangram_count,
+          computed_data: JSON.stringify(computed1),
+        })
+        .where('slot', '=', 1)
+        .execute();
+      await harness.db
+        .insertInto('puzzles')
+        .values({
+          slot: 4,
+          letters: 'e,h,i,k,n,o,s',
+          center: 'n',
+          is_active: 1,
+          max_score: computed4.max_score,
+          word_count: computed4.hint_data.word_count,
+          pangram_count: computed4.hint_data.pangram_count,
+          computed_data: JSON.stringify(computed4),
+        })
+        .execute();
+
+      const puzzleQueries: Array<{ sql: string; parameters: readonly unknown[] }> = [];
+      const spiedDb = harness.db.withPlugin({
+        transformQuery: (args) => args.node,
+        transformResult: (args) => Promise.resolve(args.result),
+      });
+      const executor = spiedDb.getExecutor();
+      const origExecute = executor.executeQuery.bind(executor);
+      executor.executeQuery = async (compiledQuery, queryId) => {
+        if (compiledQuery.sql.includes('from "puzzles"')) {
+          puzzleQueries.push({ sql: compiledQuery.sql, parameters: compiledQuery.parameters });
+        }
+        return origExecute(compiledQuery, queryId);
+      };
+      const spiedApp = createApp(spiedDb);
+
+      // No word_finds >= 5 -> short-circuits before querying puzzles table
+      const emptyRes = await spiedApp.request('/api/admin/word-finds/hardest', {
+        headers: adminHeaders(),
+      });
+      expect(emptyRes.status).toBe(200);
+      expect(await emptyRes.json()).toEqual({ puzzles_analyzed: 0, words: [] });
+      expect(puzzleQueries).toHaveLength(0);
+
+      // Slot 1 qualifies (count 10 >= 5); unplayed future slot 4 has 0 finds
+      await harness.db
+        .insertInto('word_finds')
+        .values({ puzzle_number: 1, word: 'kana', count: 10 })
+        .execute();
+
+      const res = await spiedApp.request(
+        '/api/admin/word-finds/hardest?min_puzzles=1&max_find_rate=0.2',
+        { headers: adminHeaders() },
+      );
+      expect(res.status).toBe(200);
+      const body = (await res.json()) as {
+        puzzles_analyzed: number;
+        words: Array<{ word: string }>;
+      };
+      expect(body.puzzles_analyzed).toBe(1);
+      expect(body.words.some((w) => w.word === 'lakana')).toBe(true);
+
+      expect(puzzleQueries).toHaveLength(1);
+      expect(puzzleQueries[0]!.sql.toLowerCase()).toContain('"slot" in');
+      expect(puzzleQueries[0]!.parameters).not.toContain(4);
     });
   });
 });

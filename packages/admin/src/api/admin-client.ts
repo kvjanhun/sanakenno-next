@@ -1,8 +1,11 @@
 import { hc } from 'hono/client';
 import type { AppType } from '@sanakenno/server/app';
-import type { VariationData } from '@sanakenno/shared';
 
 const adminApiClient = hc<AppType>('/');
+
+type OkResponse<R> = Extract<R, { status: 200 | 201 }>;
+type ExtractJson<R> = R extends { json(): Promise<infer T> } ? T : never;
+type OkJson<R> = [OkResponse<R>] extends [never] ? ExtractJson<R> : ExtractJson<OkResponse<R>>;
 
 function csrfHeaders(token: string): Record<string, string> {
   return { 'X-CSRF-Token': token };
@@ -17,28 +20,23 @@ async function readErrorMessage(res: Response, fallback: string): Promise<string
   }
 }
 
-async function unwrapJson<T>(res: Response, fallback: string): Promise<T> {
-  if (!res.ok) throw new Error(await readErrorMessage(res, fallback));
-  return (await res.json()) as T;
-}
-
 async function unwrapRpcJson<R extends { ok: boolean; json(): Promise<unknown> }>(
   res: R,
   fallback: string,
-): Promise<Awaited<ReturnType<R['json']>>> {
+): Promise<OkJson<R>> {
   if (!res.ok) throw new Error(await readErrorMessage(res as unknown as Response, fallback));
-  return (await res.json()) as Awaited<ReturnType<R['json']>>;
+  return (await res.json()) as OkJson<R>;
 }
 
-async function unwrapOptionalJson<T>(res: Response): Promise<T | null> {
+async function unwrapOptionalRpcJson<R extends { ok: boolean; json(): Promise<unknown> }>(
+  res: R,
+): Promise<OkJson<R> | null> {
   if (!res.ok) return null;
-  return (await res.json()) as T;
+  return (await res.json()) as OkJson<R>;
 }
 
 export async function adminCheckSession() {
-  return unwrapOptionalJson<{ username: string; csrfToken: string }>(
-    await adminApiClient.api.auth.session.$get(),
-  );
+  return unwrapOptionalRpcJson(await adminApiClient.api.auth.session.$get());
 }
 
 export async function adminGetHealth() {
@@ -46,7 +44,7 @@ export async function adminGetHealth() {
 }
 
 export async function adminLogin(payload: { username: string; password: string }) {
-  return unwrapJson<{ username: string; csrfToken: string }>(
+  return unwrapRpcJson(
     await adminApiClient.api.auth.login.$post({ json: payload }),
     'Kirjautuminen epäonnistui',
   );
@@ -75,7 +73,7 @@ export async function adminSavePuzzle(
     (err as unknown as { requires_force?: boolean }).requires_force = body.requires_force;
     throw err;
   }
-  return res.json();
+  return (await res.json()) as OkJson<typeof res>;
 }
 
 export async function adminDeletePuzzle(csrfToken: string, slot: number) {
@@ -99,58 +97,37 @@ export async function adminSwapPuzzles(csrfToken: string, slotA: number, slotB: 
 }
 
 export async function adminGetSlots(csrfToken: string) {
-  const data = await unwrapOptionalJson<{
-    slots: Array<{ slot: number; display_number: number }>;
-    active_slots?: number[];
-    total_puzzles: number;
-    today_slot?: number | null;
-  }>(await adminApiClient.api.admin.puzzle.slots.$get({}, { headers: csrfHeaders(csrfToken) }));
+  const data = await unwrapOptionalRpcJson(
+    await adminApiClient.api.admin.puzzle.slots.$get({}, { headers: csrfHeaders(csrfToken) }),
+  );
   return data ?? { slots: [], active_slots: [] as number[], total_puzzles: 0, today_slot: null };
 }
 
 export async function adminGetPuzzleVariations(
   csrfToken: string,
-  params: { slot?: number; display_number?: number; letters?: string },
+  params: { slot?: number; display_number?: number },
 ) {
-  const query: { slot?: string; display_number?: string; letters?: string } = {};
+  const query: { slot?: string; display_number?: string } = {};
   if (params.slot !== undefined) query.slot = String(params.slot);
   if (params.display_number !== undefined) query.display_number = String(params.display_number);
-  if (params.letters !== undefined) query.letters = params.letters;
-  return unwrapJson<{
-    slot: number;
-    display_number: number | null;
-    total_puzzles: number;
-    prev_slot: number | null;
-    next_slot: number | null;
-    letters: string[];
-    center: string;
-    variations: VariationData[];
-    is_active: boolean;
-    is_frozen?: boolean;
-    frozen_at?: string | null;
-    frozen_words?: string[];
-    frozen_max_score?: number;
-  }>(
+  const data = await unwrapRpcJson(
     await adminApiClient.api.admin.puzzle.variations.$get(
       { query },
       { headers: csrfHeaders(csrfToken) },
     ),
     'Pelin lataus epäonnistui',
   );
+  if (data.slot === null) {
+    throw new Error('Pelin lataus epäonnistui');
+  }
+  return data;
 }
 
 export async function adminPreview(
   csrfToken: string,
   payload: { letters: string | string[]; center: string },
 ) {
-  return unwrapJson<{
-    words: string[];
-    max_score: number;
-    word_count: number;
-    pangram_count: number;
-    hint_data: { word_count: number; pangram_count: number };
-    variations: VariationData[];
-  }>(
+  return unwrapRpcJson(
     await adminApiClient.api.admin.preview.$post(
       { json: payload },
       { headers: csrfHeaders(csrfToken) },
@@ -160,14 +137,14 @@ export async function adminPreview(
 }
 
 export async function adminGetBlocked(csrfToken: string) {
-  return unwrapJson<{ blocked: Array<{ id: number; word: string; blocked_at: string }> }>(
+  return unwrapRpcJson(
     await adminApiClient.api.admin.blocked.$get({}, { headers: csrfHeaders(csrfToken) }),
     'Estettyjen sanojen haku epäonnistui',
   );
 }
 
 export async function adminBlockWord(csrfToken: string, word: string) {
-  return unwrapJson<{ status: 'blocked'; word: string; affected_puzzles: number }>(
+  return unwrapRpcJson(
     await adminApiClient.api.admin.block.$post(
       { json: { word } },
       { headers: csrfHeaders(csrfToken) },
@@ -177,7 +154,7 @@ export async function adminBlockWord(csrfToken: string, word: string) {
 }
 
 export async function adminUnblockWord(csrfToken: string, id: number) {
-  return unwrapJson<{ status: 'unblocked'; id: number; affected_puzzles: number }>(
+  return unwrapRpcJson(
     await adminApiClient.api.admin.block[':id'].$delete(
       { param: { id: String(id) } },
       { headers: csrfHeaders(csrfToken) },
@@ -187,19 +164,7 @@ export async function adminUnblockWord(csrfToken: string, id: number) {
 }
 
 export async function adminGetSchedule(csrfToken: string, days = 14) {
-  return unwrapJson<{
-    schedule: Array<{
-      date: string;
-      slot: number;
-      display_number: number;
-      letters: string[] | null;
-      center: string | null;
-      word_count: number;
-      max_score: number;
-      pangram_count: number;
-      is_today: boolean;
-    }>;
-  }>(
+  return unwrapRpcJson(
     await adminApiClient.api.admin.schedule.$get(
       { query: { days: String(days) } },
       { headers: csrfHeaders(csrfToken) },
@@ -370,7 +335,7 @@ export async function adminSubmitWordDecision(
   word: string,
   decision: 'accepted' | 'rejected',
 ) {
-  return unwrapJson<{ word: string; decision: 'accepted' | 'rejected'; affected_puzzles: number }>(
+  return unwrapRpcJson(
     await adminApiClient.api.admin['word-review'].$post(
       { json: { word, decision } },
       { headers: csrfHeaders(csrfToken) },
@@ -393,7 +358,7 @@ export async function adminGetWordDecisions(csrfToken: string, decision?: 'accep
 }
 
 export async function adminDeleteWordDecision(csrfToken: string, word: string) {
-  return unwrapJson<{ status: 'deleted'; word: string; affected_puzzles: number }>(
+  return unwrapRpcJson(
     await adminApiClient.api.admin['word-review'].decisions[':word'].$delete(
       { param: { word } },
       { headers: csrfHeaders(csrfToken) },

@@ -55,6 +55,8 @@ export async function getNextWordReviewCandidate(
         MIN(puzzle_date) AS first_seen,
         MAX(puzzle_date) AS last_seen
       FROM failed_guesses
+      WHERE word NOT IN (SELECT word FROM word_decisions)
+        AND word NOT IN (SELECT word FROM blocked_words)
       GROUP BY word
     `.execute(db),
     db.selectFrom('word_decisions').select('word').execute(),

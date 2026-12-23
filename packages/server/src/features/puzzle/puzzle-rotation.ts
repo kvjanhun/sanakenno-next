@@ -67,21 +67,26 @@ export function computePuzzleSlotForDate(
   return activeSlots[activeIndex] ?? null;
 }
 
+export interface PuzzleScheduleRowMeta {
+  createdAt?: string | null;
+  frozenAt?: string | null;
+}
+
 /** Purely count fresh puzzle days remaining in the current active cycle (today included). */
 export function computeDaysRemainingInCycle(
   activeSlots: number[],
   epochDateStr: string,
   helsinkiDate: string | Date = new Date(),
 ): number {
-  if (activeSlots.length === 0) return 0;
-  const currentSlot = computePuzzleSlotForDate(activeSlots, epochDateStr, helsinkiDate);
-  if (currentSlot === null) return 0;
-  const index = activeSlots.indexOf(currentSlot);
-  if (index === -1) return 0;
-  const startIndex = getCycleStartIndex(activeSlots);
   const totalActive = activeSlots.length;
-  const cycleOffset = (((index - startIndex) % totalActive) + totalActive) % totalActive;
-  return totalActive - cycleOffset;
+  if (totalActive === 0) return 0;
+  const todayDateStr = normalizeHelsinkiDate(helsinkiDate);
+  const daysSinceEpoch = Math.round(
+    (parseIsoDateUtcMs(todayDateStr) - parseIsoDateUtcMs(epochDateStr)) / 86_400_000,
+  );
+  if (daysSinceEpoch < 0) return totalActive;
+  if (daysSinceEpoch >= totalActive) return 0;
+  return totalActive - daysSinceEpoch;
 }
 
 /**
@@ -93,6 +98,7 @@ export function getScheduledAirDateIfReached(
   epochDateStr: string,
   slot: number,
   todayHelsinki: string | Date = new Date(),
+  meta?: PuzzleScheduleRowMeta,
 ): string | null {
   if (activeSlots.length === 0) return null;
   const slotIndex = activeSlots.indexOf(slot);
@@ -109,7 +115,19 @@ export function getScheduledAirDateIfReached(
   const cycleOffset = (((slotIndex - startIndex) % totalActive) + totalActive) % totalActive;
   if (cycleOffset > daysSinceEpoch) return null;
 
-  return addDaysToIsoDate(epochDateStr, cycleOffset);
+  const firstCycleAirDate = addDaysToIsoDate(epochDateStr, cycleOffset);
+
+  // Post-wrap append safety: once the rotation has wrapped (daysSinceEpoch >= totalActive),
+  // a newly appended unfrozen puzzle created after its Cycle 1 offset date has not aired yet.
+  if (daysSinceEpoch >= totalActive && !meta?.frozenAt && meta?.createdAt) {
+    const createdDate = parseSqliteUtcTimestampToHelsinkiDate(meta.createdAt);
+    if (createdDate !== null && createdDate > firstCycleAirDate && createdDate <= todayDateStr) {
+      const todaySlot = computePuzzleSlotForDate(activeSlots, epochDateStr, todayDateStr);
+      return todaySlot === slot ? todayDateStr : null;
+    }
+  }
+
+  return firstCycleAirDate;
 }
 
 export function resolveSlotScheduleInfo(
@@ -117,6 +135,7 @@ export function resolveSlotScheduleInfo(
   epochDateStr: string,
   slot: number,
   todayHelsinki: string | Date = new Date(),
+  meta?: PuzzleScheduleRowMeta,
 ): SlotScheduleInfo {
   if (!activeSlots.includes(slot)) {
     return { relation: 'inactive', activeSlots, airDateIfReached: null };
@@ -128,6 +147,7 @@ export function resolveSlotScheduleInfo(
     epochDateStr,
     slot,
     todayDateStr,
+    meta,
   );
   if (todaySlot === slot) return { relation: 'today', activeSlots, airDateIfReached };
   if (airDateIfReached !== null) return { relation: 'past', activeSlots, airDateIfReached };
