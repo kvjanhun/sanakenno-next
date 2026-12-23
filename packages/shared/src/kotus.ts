@@ -1,3 +1,4 @@
+import { normalizeWord } from './finnish.js';
 import HYPHENATED_WORDS from './hyphenated-words.json' with { type: 'json' };
 
 /**
@@ -13,7 +14,7 @@ const KOTUS_BASE = 'https://www.kielitoimistonsanakirja.fi/#/';
 
 const LEMMA_MAP = new Map<string, string>();
 for (const lemma of HYPHENATED_WORDS) {
-  LEMMA_MAP.set(lemma.replaceAll('-', ''), lemma);
+  LEMMA_MAP.set(normalizeWord(lemma), lemma);
 }
 
 /**
@@ -22,7 +23,7 @@ for (const lemma of HYPHENATED_WORDS) {
  * Example: `getCanonicalLemma('aamuuninen')` -> `'aamu-uninen'`
  */
 export function getCanonicalLemma(word: string): string {
-  const normalized = word.trim().toLowerCase().replaceAll('-', '');
+  const normalized = normalizeWord(word);
   return LEMMA_MAP.get(normalized) ?? word.trim().toLowerCase();
 }
 

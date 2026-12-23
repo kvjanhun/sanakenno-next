@@ -22,6 +22,17 @@ export class SlidingWindowRateLimiter {
     this.maxEntries = options.maxEntries ?? DEFAULT_MAX_ENTRIES;
   }
 
+  release(key: string, timestamp: number): void {
+    const existing = this.entries.get(key);
+    if (!existing) return;
+    const idx = existing.lastIndexOf(timestamp);
+    if (idx === -1) return;
+    existing.splice(idx, 1);
+    if (existing.length === 0) {
+      this.entries.delete(key);
+    }
+  }
+
   isAllowed(key: string, now = Date.now()): boolean {
     this.maybePrune(now);
 

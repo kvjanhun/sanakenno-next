@@ -1,3 +1,4 @@
+import { normalizeLettersKey } from '@sanakenno/shared';
 import type { Kysely } from 'kysely';
 import { runSingleWriteWithRetry } from '../../db/connection.js';
 import type { Database } from '../../db/schema.js';
@@ -5,6 +6,8 @@ import { getWordlistsConfig } from '../puzzle/custom-words.queries.js';
 import { computePuzzleSlotForDate, getEpochDate } from '../puzzle/puzzle.queries.js';
 import { computePuzzle } from '../puzzle/wordlist.js';
 import { syncCombinationRotationFlag } from './combination-rotation.queries.js';
+
+export { normalizeLettersKey };
 
 export interface PuzzleRow {
   slot: number;
@@ -34,13 +37,6 @@ export function parseAdminLetters(raw: unknown): string[] | null {
     return list.length === 7 && new Set(list).size === 7 ? list : null;
   }
   return null;
-}
-
-export function normalizeLettersKey(letters: string | string[]): string {
-  const chars = Array.isArray(letters)
-    ? letters.flatMap((l) => Array.from(l.toLowerCase().trim()))
-    : Array.from(letters.toLowerCase().replace(/[^a-zåäö]/g, ''));
-  return Array.from(new Set(chars)).sort().join('');
 }
 
 async function getActivePuzzleLetters(db: Kysely<Database>) {

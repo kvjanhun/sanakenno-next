@@ -1,4 +1,9 @@
-import { getHelsinkiDateString } from '@sanakenno/shared';
+import {
+  getHelsinkiDateString,
+  MIN_WORD_LENGTH,
+  normalizeLettersKey,
+  normalizeWord,
+} from '@sanakenno/shared';
 import { sql, type Kysely } from 'kysely';
 import { runSingleWriteWithRetry } from '../../db/retry.js';
 import type { Database } from '../../db/schema.js';
@@ -13,8 +18,6 @@ import {
   computePuzzle,
   getWordlist,
   loadWordlist,
-  MIN_WORD_LENGTH,
-  normalizeWord,
   parseComputedPuzzleData,
 } from './wordlist.js';
 
@@ -40,11 +43,6 @@ async function readEpochDateSafe(db: Kysely<Database>): Promise<string> {
     .where('key', '=', 'epoch_date')
     .executeTakeFirst();
   return row?.value ?? '2026-02-24';
-}
-
-function normalizeLettersKey(letters: string): string {
-  const chars = Array.from(letters.toLowerCase().replace(/[^a-zåäö]/g, ''));
-  return Array.from(new Set(chars)).sort().join('');
 }
 
 export function isWordFormableByPuzzle(word: string, letters: string, center: string): boolean {

@@ -238,11 +238,13 @@ export function computeLifetimeNoHintStats(records: StatsRecord[]): LifetimeNoHi
 
   return records.reduce<LifetimeNoHintStats>(
     (totals, record) => {
-      const percentage =
-        record.max_score > 0 ? (bestNoHintScoreForRecord(record) / record.max_score) * 100 : 0;
+      const noHintScore = bestNoHintScoreForRecord(record);
+      const percentage = record.max_score > 0 ? (noHintScore / record.max_score) * 100 : 0;
+      const reachedTopTier =
+        record.max_score > 0 && noHintScore * 100 >= topTierPct * record.max_score;
       return {
         highestPercentage: Math.max(totals.highestPercentage, percentage),
-        topTierCount: percentage >= topTierPct ? totals.topTierCount + 1 : totals.topTierCount,
+        topTierCount: reachedTopTier ? totals.topTierCount + 1 : totals.topTierCount,
       };
     },
     { highestPercentage: 0, topTierCount: 0 },

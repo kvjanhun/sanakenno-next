@@ -134,7 +134,7 @@ export function evaluateAchievements(
 
   const unassistedMasterCount = records.reduce((sum, r) => {
     const noHint = bestNoHintScoreForRecord(r);
-    const reachedThreshold = r.max_score > 0 && noHint >= Math.ceil(0.7 * r.max_score);
+    const reachedThreshold = r.max_score > 0 && noHint * 100 >= 70 * r.max_score;
     const reachedRank = r.hints_used === 0 && rankIndex(r.best_rank) >= rankIndex('Ällistyttävä');
     return reachedThreshold || reachedRank ? sum + 1 : sum;
   }, 0);

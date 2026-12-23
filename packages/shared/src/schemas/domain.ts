@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { THEME_IDS } from '../auth-types.js';
+import { MAX_WORD_LENGTH } from '../finnish.js';
 
 export const HintPangramDetailSchema = z.object({
   length: z.number().int().nonnegative(),
@@ -38,15 +39,15 @@ export const StatsRecordSchema = z.object({
 });
 
 export const PlayerStatsSchema = z.object({
-  records: z.array(StatsRecordSchema),
+  records: z.array(StatsRecordSchema).max(5000),
   version: z.literal(1).optional().default(1),
 });
 
 export const PuzzleStateSchema = z.object({
   puzzle_number: z.number().int().nonnegative(),
-  found_words: z.array(z.string()),
+  found_words: z.array(z.string().max(MAX_WORD_LENGTH)).max(2000),
   score: z.number().int().nonnegative().optional().default(0),
-  hints_unlocked: z.array(z.string()).optional().default([]),
+  hints_unlocked: z.array(z.string()).max(20).optional().default([]),
   started_at: z.number().int().nonnegative().optional().default(0),
   total_paused_ms: z.number().int().nonnegative().optional().default(0),
   score_before_hints: z.number().int().nonnegative().nullable().optional().default(null),
@@ -65,6 +66,6 @@ export const PlayerPreferencesSchema = z.object({
 
 export const SyncPayloadSchema = z.object({
   stats: PlayerStatsSchema,
-  puzzle_states: z.array(PuzzleStateSchema),
+  puzzle_states: z.array(PuzzleStateSchema).max(5000),
   preferences: PlayerPreferencesSchema.nullable().optional(),
 });

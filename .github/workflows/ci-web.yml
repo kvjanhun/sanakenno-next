@@ -66,14 +66,16 @@ jobs:
 
       - name: Verify Live Deployment
         run: |
-          echo "Verifying health check on live service..."
+          echo "Verifying health check and deployed commit SHA on live service..."
+          EXPECTED_SHA="${{ github.sha }}"
           for i in $(seq 1 30); do
             HEALTH=$(curl -fsS --max-time 10 "https://sanakenno-next-712588936092.europe-north1.run.app/api/health" || true)
-            if echo "$HEALTH" | grep -q '"status":"ok"' && echo "$HEALTH" | grep -q '"engine":"kysely-libsql"'; then
-              echo "Sanakenno 2.0 is healthy and live on Turso!"
+            DEPLOYED_SHA=$(curl -fsS --max-time 10 "https://sanakenno.fi/commit.txt" | tr -d '[:space:]' || true)
+            if echo "$HEALTH" | grep -q '"status":"ok"' && echo "$HEALTH" | grep -q '"engine":"kysely-libsql"' && [ "$DEPLOYED_SHA" = "$EXPECTED_SHA" ]; then
+              echo "Sanakenno 2.0 ($DEPLOYED_SHA) is healthy and live on Turso!"
               exit 0
             fi
             sleep 3
           done
-          echo "Health check verification timed out."
+          echo "Live deployment verification timed out (expected SHA: $EXPECTED_SHA, last observed: ${DEPLOYED_SHA:-none})."
           exit 1

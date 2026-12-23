@@ -17,28 +17,13 @@ RUN pnpm install --frozen-lockfile
 
 COPY . .
 
-# Compile @sanakenno/shared, @sanakenno/server, and @sanakenno/web
+# Compile @sanakenno/shared, @sanakenno/server, and @sanakenno/web, then prune devDependencies
 RUN pnpm --filter @sanakenno/shared build && \
     pnpm --filter @sanakenno/server build && \
-    pnpm --filter @sanakenno/web build
+    pnpm --filter @sanakenno/web build && \
+    CI=true pnpm prune --prod
 
-# --- Production dependencies stage ---
-FROM node:22-alpine AS prod-deps
-
-RUN apk add --no-cache python3 make g++
-RUN corepack enable && corepack prepare pnpm@10.33.0 --activate
-
-WORKDIR /app
-
-COPY pnpm-workspace.yaml pnpm-lock.yaml package.json ./
-COPY packages/admin/package.json packages/admin/
-COPY packages/shared/package.json packages/shared/
-COPY packages/server/package.json packages/server/
-COPY packages/web/package.json packages/web/
-
-RUN pnpm install --prod --frozen-lockfile
-
-# --- Runtime stage (lean Node 22, zero Corepack / pnpm / tsx / Litestream) ---
+# --- Runtime stage (lean Node 22, zero Corepack / pnpm / tsx / build toolchain) ---
 FROM node:22-alpine AS runtime
 
 RUN apk add --no-cache tzdata ca-certificates
@@ -46,13 +31,13 @@ RUN addgroup -S sanakenno && adduser -S sanakenno -G sanakenno
 
 WORKDIR /app
 
-# Copy production node_modules and workspace manifests
-COPY --from=prod-deps /app/package.json ./
-COPY --from=prod-deps /app/node_modules ./node_modules
-COPY --from=prod-deps /app/packages/shared/package.json ./packages/shared/package.json
-COPY --from=prod-deps /app/packages/shared/node_modules ./packages/shared/node_modules
-COPY --from=prod-deps /app/packages/server/package.json ./packages/server/package.json
-COPY --from=prod-deps /app/packages/server/node_modules ./packages/server/node_modules
+# Copy pruned production node_modules and workspace manifests
+COPY --from=build /app/package.json ./
+COPY --from=build /app/node_modules ./node_modules
+COPY --from=build /app/packages/shared/package.json ./packages/shared/package.json
+COPY --from=build /app/packages/shared/node_modules ./packages/shared/node_modules
+COPY --from=build /app/packages/server/package.json ./packages/server/package.json
+COPY --from=build /app/packages/server/node_modules ./packages/server/node_modules
 
 # Copy compiled shared & server JS, runtime server assets, and built frontend
 COPY --from=build /app/packages/shared/dist ./packages/shared/dist

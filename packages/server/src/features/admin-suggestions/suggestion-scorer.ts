@@ -1,13 +1,16 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type {
-  AdminCombinationVariation,
-  AdminSuggestionOverlap,
-  AdminSuggestionResponse,
-  PangramQualityGrade,
-  SuggestionQualityGrade,
+import {
+  normalizeLettersKey,
+  type AdminCombinationVariation,
+  type AdminSuggestionOverlap,
+  type AdminSuggestionResponse,
+  type PangramQualityGrade,
+  type SuggestionQualityGrade,
 } from '@sanakenno/shared';
+
+export { normalizeLettersKey };
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const QUALITY_PATH = join(__dirname, '..', '..', '..', 'assets', 'pangram-quality.json');
@@ -74,13 +77,6 @@ export function loadCuratedPangramQuality(): Record<string, PangramQualityGrade>
   } catch {
     return {};
   }
-}
-
-export function normalizeLettersKey(letters: string | string[]): string {
-  const chars = Array.isArray(letters)
-    ? letters.flatMap((l) => Array.from(l.toLowerCase().trim()))
-    : Array.from(letters.toLowerCase().replace(/[^a-zåäö]/g, ''));
-  return Array.from(new Set(chars)).sort().join('');
 }
 
 export function suggestionKey(letters: string | string[], center: string): string {

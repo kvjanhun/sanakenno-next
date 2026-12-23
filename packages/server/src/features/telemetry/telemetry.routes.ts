@@ -3,6 +3,10 @@ import {
   AchievementPayloadSchema,
   FailedGuessPayloadSchema,
   getHelsinkiDateString,
+  MAX_WORD_LENGTH,
+  MIN_WORD_LENGTH,
+  normalizeWord,
+  rankForScore,
   WordFindPayloadSchema,
 } from '@sanakenno/shared';
 import { Hono, type Context, type Next } from 'hono';
@@ -21,17 +25,16 @@ import {
   getActiveSlots,
   getEpochDate,
   getFullPuzzleBySlot,
+  getPuzzleForSync,
   getSlotScheduleInfo,
 } from '../puzzle/puzzle.queries.js';
 import { isValidIsoCalendarDate } from '../puzzle/puzzle.routes.js';
 import {
+  getActivePuzzleMaxScore,
   insertAchievement,
-  isActivePuzzleSlot,
   upsertFailedGuess,
   upsertWordFind,
 } from './telemetry.queries.js';
-
-const MAX_WORD_LENGTH = 20;
 
 const ACHIEVEMENT_RATE_LIMIT = 10;
 const FAILED_GUESS_RATE_LIMIT = 30;
@@ -57,30 +60,35 @@ export function resetTelemetryRateLimits(): void {
   wordFindLimiter.reset();
 }
 
-async function getVerifiedTelemetryRateLimitKey(db: Kysely<Database>, c: Context): Promise<string> {
-  const auth = c.req.header('Authorization') || c.req.header('authorization');
-  if (auth?.startsWith('Bearer ')) {
-    const token = auth.slice(7).trim();
-    if (token) {
-      const session = await validatePlayerToken(db, token);
-      if (session) {
-        return getRateLimitKey(c);
-      }
-    }
-  }
-  return `ip:${getClientIp(c)}`;
-}
-
 function createRateLimiterMiddleware(
   db: Kysely<Database>,
   limiter: SlidingWindowRateLimiter,
   errorMessage: string,
 ) {
   return async (c: Context, next: Next) => {
-    const key = await getVerifiedTelemetryRateLimitKey(db, c);
-    if (!limiter.isAllowed(key)) {
+    const ipKey = `ip:${getClientIp(c)}`;
+    const now = Date.now();
+    // Synchronously consume an IP slot before any async DB call so concurrent
+    // invalid-Bearer bursts cannot trigger unthrottled player_sessions lookups.
+    if (!limiter.isAllowed(ipKey, now)) {
       return c.json({ error: errorMessage }, 429);
     }
+
+    const auth = c.req.header('Authorization') || c.req.header('authorization');
+    if (auth?.startsWith('Bearer ')) {
+      const token = auth.slice(7).trim();
+      if (token) {
+        const session = await validatePlayerToken(db, token);
+        if (session) {
+          limiter.release(ipKey, now);
+          if (!limiter.isAllowed(getRateLimitKey(c), now)) {
+            return c.json({ error: errorMessage }, 429);
+          }
+          return next();
+        }
+      }
+    }
+
     return next();
   };
 }
@@ -101,12 +109,41 @@ export function createAchievementRoutes(db: Kysely<Database>) {
     async (c) => {
       const payload = c.req.valid('json');
 
-      const active = await isActivePuzzleSlot(db, payload.puzzle_number);
-      if (!active) {
+      const { relation } = await getSlotScheduleInfo(
+        db,
+        payload.puzzle_number,
+        getHelsinkiDateString(),
+      );
+      if (relation === 'inactive') {
+        return c.json({ error: 'Valittua peliä ei löydy tai se ei ole aktiivinen' }, 404);
+      }
+      if (relation === 'future') {
+        return c.json({ error: 'Tulevaa kennoa ei voi vielä hakea' }, 403);
+      }
+
+      const scalarMaxScore = await getActivePuzzleMaxScore(db, payload.puzzle_number);
+      if (scalarMaxScore === undefined) {
+        return c.json({ error: 'Valittua peliä ei löydy tai se ei ole aktiivinen' }, 404);
+      }
+      const puzzleMaxScore =
+        scalarMaxScore ?? (await getPuzzleForSync(db, payload.puzzle_number))?.max_score ?? null;
+      if (puzzleMaxScore === null || puzzleMaxScore <= 0) {
         return c.json({ error: 'Valittua peliä ei löydy tai se ei ole aktiivinen' }, 404);
       }
 
-      await runSingleWriteWithRetry(() => insertAchievement(db, payload));
+      if (
+        payload.score > puzzleMaxScore ||
+        payload.rank !== rankForScore(payload.score, puzzleMaxScore)
+      ) {
+        return c.json({ error: 'Invalid achievement payload' }, 400);
+      }
+
+      await runSingleWriteWithRetry(() =>
+        insertAchievement(db, {
+          ...payload,
+          max_score: puzzleMaxScore,
+        }),
+      );
 
       return c.json({ status: 'recorded' as const }, 201);
     },
@@ -144,8 +181,8 @@ export function createFailedGuessRoutes(db: Kysely<Database>) {
         return c.json({ error: 'Invalid date' }, 400);
       }
 
-      const normalized = word.toLowerCase().replace(/-/g, '');
-      if (normalized.length < 4 || normalized.length > MAX_WORD_LENGTH) {
+      const normalized = normalizeWord(word);
+      if (normalized.length < MIN_WORD_LENGTH || normalized.length > MAX_WORD_LENGTH) {
         return c.json({ error: 'Invalid word' }, 400);
       }
 
@@ -201,7 +238,7 @@ export function createWordFindRoutes(db: Kysely<Database>) {
     async (c) => {
       const { word, puzzle_number } = c.req.valid('json');
 
-      const normalized = word.toLowerCase().replace(/-/g, '');
+      const normalized = normalizeWord(word);
       if (normalized.length === 0) {
         return c.json({ error: 'Invalid word' }, 400);
       }

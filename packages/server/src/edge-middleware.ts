@@ -12,31 +12,22 @@ export const CANONICAL_ORIGIN = 'https://sanakenno.fi';
 
 const REDIRECT_HOSTS = new Set(['next.sanakenno.fi', 'www.sanakenno.fi']);
 
-export const EDGE_SECURITY_HEADERS: Readonly<Record<string, string>> = {
-  'Strict-Transport-Security': 'max-age=31536000; includeSubDomains',
-  'X-Content-Type-Options': 'nosniff',
-  'X-Frame-Options': 'DENY',
-  'Referrer-Policy': 'strict-origin-when-cross-origin',
-  'Permissions-Policy':
-    'camera=(), geolocation=(), microphone=(), focus-without-user-activation=()',
-  'Cross-Origin-Opener-Policy': 'same-origin-allow-popups',
-  'Cross-Origin-Resource-Policy': 'same-origin',
-  'Content-Security-Policy':
-    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
-};
+function camelToKebab(value: string): string {
+  return value.replace(/[A-Z]/g, (m) => `-${m.toLowerCase()}`);
+}
 
-export const edgeSecureHeadersMiddleware: MiddlewareHandler = secureHeaders({
+const SECURITY_HEADERS_CONFIG = {
   strictTransportSecurity: 'max-age=31536000; includeSubDomains',
+  xContentTypeOptions: 'nosniff',
   xFrameOptions: 'DENY',
   referrerPolicy: 'strict-origin-when-cross-origin',
   crossOriginOpenerPolicy: 'same-origin-allow-popups',
   crossOriginResourcePolicy: 'same-origin',
-  xContentTypeOptions: 'nosniff',
   permissionsPolicy: {
-    camera: [],
-    geolocation: [],
-    microphone: [],
-    focusWithoutUserActivation: [],
+    camera: [] as string[],
+    geolocation: [] as string[],
+    microphone: [] as string[],
+    focusWithoutUserActivation: [] as string[],
   },
   contentSecurityPolicy: {
     defaultSrc: ["'self'"],
@@ -50,7 +41,25 @@ export const edgeSecureHeadersMiddleware: MiddlewareHandler = secureHeaders({
     formAction: ["'self'"],
     frameAncestors: ["'none'"],
   },
-});
+};
+
+export const EDGE_SECURITY_HEADERS: Readonly<Record<string, string>> = {
+  'Strict-Transport-Security': SECURITY_HEADERS_CONFIG.strictTransportSecurity,
+  'X-Content-Type-Options': SECURITY_HEADERS_CONFIG.xContentTypeOptions,
+  'X-Frame-Options': SECURITY_HEADERS_CONFIG.xFrameOptions,
+  'Referrer-Policy': SECURITY_HEADERS_CONFIG.referrerPolicy,
+  'Permissions-Policy': Object.entries(SECURITY_HEADERS_CONFIG.permissionsPolicy)
+    .map(([key, values]) => `${camelToKebab(key)}=(${values.join(' ')})`)
+    .join(', '),
+  'Cross-Origin-Opener-Policy': SECURITY_HEADERS_CONFIG.crossOriginOpenerPolicy,
+  'Cross-Origin-Resource-Policy': SECURITY_HEADERS_CONFIG.crossOriginResourcePolicy,
+  'Content-Security-Policy': Object.entries(SECURITY_HEADERS_CONFIG.contentSecurityPolicy)
+    .map(([key, values]) => `${camelToKebab(key)} ${values.join(' ')}`)
+    .join('; '),
+};
+
+export const edgeSecureHeadersMiddleware: MiddlewareHandler =
+  secureHeaders(SECURITY_HEADERS_CONFIG);
 
 function extractRequestHost(rawHeader: string | undefined): string {
   if (!rawHeader) return '';
@@ -82,6 +91,8 @@ export const edgeMiddleware: MiddlewareHandler = async (c, next) => {
     (c.req.path === '/sw.js' || c.req.path === '/' || c.req.path === '/index.html')
   ) {
     c.header('Cache-Control', 'no-cache');
+  } else if (c.req.path.startsWith('/assets/') && c.res.status >= 200 && c.res.status < 300) {
+    c.header('Cache-Control', 'public, max-age=31536000, immutable');
   } else if (c.req.path === '/manifest.webmanifest' && c.res.status >= 200 && c.res.status < 300) {
     c.header('Content-Type', 'application/manifest+json');
   }

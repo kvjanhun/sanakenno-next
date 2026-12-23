@@ -1,4 +1,4 @@
-import { getHelsinkiDateString, type StatsRecord } from '@sanakenno/shared';
+import { getHelsinkiDateString, normalizeLettersKey, type StatsRecord } from '@sanakenno/shared';
 import { sql, type Kysely } from 'kysely';
 import { getAcceptedCustomWords } from '../features/puzzle/custom-words.queries.js';
 import {
@@ -227,11 +227,6 @@ export async function backfillMissingActivePuzzlesAsync(db: Kysely<Database>): P
   }
 }
 
-function normalizeLettersKeyForMigration(letters: string): string {
-  const chars = Array.from(letters.toLowerCase().replace(/[^a-zåäö]/g, ''));
-  return Array.from(new Set(chars)).sort().join('');
-}
-
 export async function syncCombinationsInRotationAsync(db: Kysely<Database>): Promise<void> {
   if (!(await hasTableAsync(db, 'combinations')) || !(await hasTableAsync(db, 'puzzles'))) {
     return;
@@ -242,11 +237,11 @@ export async function syncCombinationsInRotationAsync(db: Kysely<Database>): Pro
     db.selectFrom('combinations').select(['letters', 'in_rotation']).execute(),
   ]);
 
-  const activeKeys = new Set(activePuzzles.map((p) => normalizeLettersKeyForMigration(p.letters)));
+  const activeKeys = new Set(activePuzzles.map((p) => normalizeLettersKey(p.letters)));
   const updates: Array<{ letters: string; inRotation: number }> = [];
 
   for (const row of combinations) {
-    const normalizedKey = normalizeLettersKeyForMigration(row.letters);
+    const normalizedKey = normalizeLettersKey(row.letters);
     const shouldBeInRotation = activeKeys.has(normalizedKey) ? 1 : 0;
     if (Number(row.in_rotation) !== shouldBeInRotation) {
       updates.push({ letters: row.letters, inRotation: shouldBeInRotation });

@@ -1,6 +1,18 @@
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import { isPangram, scoreWord, type HintData, type HintPangramDetail } from '@sanakenno/shared';
+import {
+  FINNISH_ALPHABET_ORDER,
+  FINNISH_LETTERS,
+  getCanonicalLemma as sharedGetCanonicalLemma,
+  isFinnishAlphabetOnly,
+  isPangram,
+  MIN_WORD_LENGTH,
+  normalizeWord,
+  parseLettersList,
+  scoreWord,
+  type HintData,
+  type HintPangramDetail,
+} from '@sanakenno/shared';
 import {
   buildPuzzleDataFromWords,
   hashWordDigest,
@@ -9,24 +21,20 @@ import {
 
 export {
   buildPuzzleDataFromWords,
+  FINNISH_LETTERS,
+  isFinnishAlphabetOnly,
   isPangram,
+  MIN_WORD_LENGTH,
+  normalizeWord,
   scoreWord,
   parseComputedPuzzleData,
   type HintData,
   type HintPangramDetail,
 };
 
-const FINNISH_ALPHABET_ORDER = 'abcdefghijklmnopqrstuvwxyzåäö';
-
-/** Valid Finnish alphabet letters for puzzle validation (a–ö, including å). */
-export const FINNISH_LETTERS = new Set(FINNISH_ALPHABET_ORDER.split(''));
-
 const LETTER_BIT_BY_CHAR = new Map<string, number>(
   Array.from(FINNISH_ALPHABET_ORDER).map((ch, idx) => [ch, 1 << idx]),
 );
-
-/** Minimum valid puzzle word length in Sanakenno. */
-export const MIN_WORD_LENGTH = 4;
 
 /** Fallback words covering seeded dev/test puzzles when kotus_words.txt is not loaded. */
 export const DEFAULT_SEED_WORDS = [
@@ -93,23 +101,6 @@ let _lemmaMap = new Map<string, string>();
 let _wordlistLoaded = false;
 let _bitmaskIndex: WordBitmaskIndex | null = null;
 
-/**
- * Normalize a raw candidate word by trimming, lowercasing, and stripping hyphens.
- */
-export function normalizeWord(raw: string): string {
-  return raw.trim().toLowerCase().replaceAll('-', '');
-}
-
-export function isFinnishAlphabetOnly(word: string): boolean {
-  if (word.length === 0) return false;
-  for (const ch of word) {
-    if (!FINNISH_LETTERS.has(ch)) {
-      return false;
-    }
-  }
-  return true;
-}
-
 function resolveDefaultWordlistPath(): string | null {
   const candidates = [
     process.env.WORDLIST_PATH,
@@ -172,7 +163,7 @@ export function getWordlist(): Set<string> {
 export function getCanonicalLemma(word: string): string {
   ensureWordlist();
   const normalized = normalizeWord(word);
-  return _lemmaMap.get(normalized) ?? normalized;
+  return _lemmaMap.get(normalized) ?? sharedGetCanonicalLemma(normalized);
 }
 
 /**
@@ -252,17 +243,6 @@ function ensureWordlist(): void {
   if (!_wordlistLoaded && _allWords.size === 0) {
     loadWordlist();
   }
-}
-
-function parseLettersList(letters: string | string[]): string[] {
-  if (Array.isArray(letters)) {
-    return letters.map((l) => l.trim().toLowerCase()).filter(Boolean);
-  }
-  const separator = letters.includes(',') ? ',' : '';
-  return letters
-    .split(separator)
-    .map((l) => l.trim().toLowerCase())
-    .filter(Boolean);
 }
 
 /**

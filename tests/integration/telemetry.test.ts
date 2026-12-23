@@ -36,8 +36,8 @@ describe('Public Telemetry Endpoints (Kysely + Hono integration)', () => {
         json: {
           puzzle_number: 1,
           rank: 'Onnistuja',
-          score: 25,
-          max_score: 100,
+          score: 10,
+          max_score: 44,
           words_found: 6,
           elapsed_ms: 45000,
           session_id: 'test-session',
@@ -55,7 +55,7 @@ describe('Public Telemetry Endpoints (Kysely + Hono integration)', () => {
         .execute();
       expect(rows).toHaveLength(1);
       expect(rows[0]?.rank).toBe('Onnistuja');
-      expect(rows[0]?.score).toBe(25);
+      expect(rows[0]?.score).toBe(10);
     });
 
     it('records Sanataituri rank achievement for an active puzzle slot', async () => {
@@ -63,13 +63,97 @@ describe('Public Telemetry Endpoints (Kysely + Hono integration)', () => {
         json: {
           puzzle_number: 1,
           rank: 'Sanataituri',
-          score: 55,
-          max_score: 100,
+          score: 25,
+          max_score: 44,
           words_found: 10,
           session_id: 'b'.repeat(32),
         },
       });
       expect(res.status).toBe(201);
+    });
+
+    it('rejects achievements for future slots (403) and forged score/rank payloads (400)', async () => {
+      await harness.db
+        .insertInto('puzzles')
+        .values([{ slot: 3, letters: 'a,e,i,k,l,n,s', center: 'k', is_active: 1, max_score: 44 }])
+        .execute();
+      await harness.db
+        .insertInto('config')
+        .values({ key: 'epoch_date', value: getHelsinkiDateString() })
+        .execute();
+
+      const futureRes = await harness.client.api.achievement.$post({
+        json: {
+          puzzle_number: 3,
+          rank: 'Onnistuja',
+          score: 10,
+          max_score: 44,
+          words_found: 5,
+        },
+      });
+      expect(futureRes.status).toBe(403);
+
+      const overMaxRes = await harness.client.api.achievement.$post({
+        json: {
+          puzzle_number: 1,
+          rank: 'Täysi kenno',
+          score: 999,
+          max_score: 999,
+          words_found: 5,
+        },
+      });
+      expect(overMaxRes.status).toBe(400);
+
+      const mismatchedRankRes = await harness.client.api.achievement.$post({
+        json: {
+          puzzle_number: 1,
+          rank: 'Täysi kenno',
+          score: 10,
+          max_score: 44,
+          words_found: 5,
+        },
+      });
+      expect(mismatchedRankRes.status).toBe(400);
+    });
+
+    it('throttles concurrent invalid Bearer bursts by IP without exceeding limit in DB lookups', async () => {
+      let queries = 0;
+      let sessionLookups = 0;
+      const countedDb = harness.db.withPlugin({
+        transformQuery(args) {
+          queries += 1;
+          if (JSON.stringify(args.node).includes('player_sessions')) sessionLookups += 1;
+          return args.node;
+        },
+        transformResult: (args) => Promise.resolve(args.result),
+      });
+      const countedApp = createApp(countedDb);
+      const sendForged = (tag: string) =>
+        countedApp.request('/api/achievement', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Forwarded-For': '198.51.100.42',
+            Authorization: `Bearer forged-ach-${tag}`,
+          },
+          body: JSON.stringify({
+            puzzle_number: 1,
+            rank: 'Onnistuja',
+            score: 10,
+            max_score: 44,
+            words_found: 4,
+          }),
+        });
+
+      const burst = await Promise.all(Array.from({ length: 20 }, (_, i) => sendForged(`${i}`)));
+      expect(burst.filter((r) => r.status === 201)).toHaveLength(10);
+      expect(burst.filter((r) => r.status === 429)).toHaveLength(10);
+      expect(sessionLookups).toBe(10);
+
+      queries = 0;
+      const blockedRes = await sendForged('overflow');
+      expect(blockedRes.status).toBe(429);
+      expect(queries).toBe(0);
     });
 
     it('rejects achievements for inactive or non-existent puzzle slots with 404', async () => {
@@ -129,11 +213,16 @@ describe('Public Telemetry Endpoints (Kysely + Hono integration)', () => {
       expect(data.error).toBe('Sana on jo ratkaisulistalla');
     });
 
-    it('rejects words longer than 20 characters', async () => {
-      const res = await harness.client.api['failed-guess'].$post({
-        json: { word: 'a'.repeat(21), date: '2026-04-10' },
+    it('accepts 22-character valid guesses and rejects words longer than 32 characters', async () => {
+      const longValidRes = await harness.client.api['failed-guess'].$post({
+        json: { word: 'a'.repeat(22), date: '2026-04-10' },
       });
-      expect(res.status).toBe(400);
+      expect(longValidRes.status).toBe(200);
+
+      const tooLongRes = await harness.client.api['failed-guess'].$post({
+        json: { word: 'a'.repeat(33), date: '2026-04-10' },
+      });
+      expect(tooLongRes.status).toBe(400);
     });
 
     it('rejects failed guesses with future, pre-epoch, or invalid calendar dates', async () => {
@@ -250,6 +339,29 @@ describe('Public Telemetry Endpoints (Kysely + Hono integration)', () => {
       expect(futureRes.status).toBe(403);
     });
 
+    it('accepts 22-character Kotus words (eläinlääketieteellinen) and rejects > 32 characters on /api/word-find', async () => {
+      setWordlist([...DEFAULT_SEED_WORDS, 'eläinlääketieteellinen']);
+      await harness.db
+        .insertInto('puzzles')
+        .values([{ slot: 5, letters: 'e,i,k,l,n,t,ä', center: 'ä', is_active: 1 }])
+        .execute();
+      await harness.db
+        .insertInto('config')
+        .values({ key: 'epoch_date', value: '2026-01-01' })
+        .onConflict((oc) => oc.column('key').doUpdateSet({ value: '2026-01-01' }))
+        .execute();
+
+      const validLong = await harness.client.api['word-find'].$post({
+        json: { word: 'eläinlääketieteellinen', puzzle_number: 5 },
+      });
+      expect(validLong.status).toBe(200);
+
+      const tooLong = await harness.client.api['word-find'].$post({
+        json: { word: 'ä'.repeat(33), puzzle_number: 5 },
+      });
+      expect(tooLong.status).toBe(400);
+    });
+
     it('rejects invalid puzzle_number or word', async () => {
       const res = await harness.client.api['word-find'].$post({
         json: { word: '', puzzle_number: -1 },
@@ -314,8 +426,8 @@ describe('Public Telemetry Endpoints (Kysely + Hono integration)', () => {
           body: JSON.stringify({
             puzzle_number: 1,
             rank: 'Onnistuja',
-            score: 20,
-            max_score: 27,
+            score: 10,
+            max_score: 44,
             words_found: 5,
           }),
         });

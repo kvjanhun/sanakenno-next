@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { MAX_WORD_LENGTH } from '../finnish.js';
 import { RANK_NAMES } from '../scoring.js';
 import {
   PlayerPreferencesSchema,
@@ -46,7 +47,7 @@ export type TransferTicketResponse = z.infer<typeof TransferTicketResponseSchema
 export const TransferUsePayloadSchema = z.object({
   token: z.string().trim().min(1),
   stats: PlayerStatsSchema.optional(),
-  puzzle_states: z.array(PuzzleStateSchema).optional(),
+  puzzle_states: z.array(PuzzleStateSchema).max(5000).optional(),
 });
 
 export type TransferUsePayload = z.infer<typeof TransferUsePayloadSchema>;
@@ -62,9 +63,9 @@ export type TransferUseResponse = z.infer<typeof TransferUseResponseSchema>;
 export const SyncProgressPayloadSchema = z.object({
   puzzle_number: z.number().int().nonnegative(),
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-  found_words: z.array(z.string()),
+  found_words: z.array(z.string().max(MAX_WORD_LENGTH)).max(2000),
   score: z.number().int().nonnegative(),
-  hints_unlocked: z.array(z.string()),
+  hints_unlocked: z.array(z.string()).max(20),
   started_at: z.number().int().nonnegative(),
   total_paused_ms: z.number().int().nonnegative(),
   score_before_hints: z.number().int().nonnegative().nullable(),
@@ -94,14 +95,14 @@ export const AchievementPayloadSchema = z.object({
 export type AchievementPayload = z.infer<typeof AchievementPayloadSchema>;
 
 export const FailedGuessPayloadSchema = z.object({
-  word: z.string().min(1).max(20),
+  word: z.string().min(1).max(MAX_WORD_LENGTH),
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
 });
 
 export type FailedGuessPayload = z.infer<typeof FailedGuessPayloadSchema>;
 
 export const WordFindPayloadSchema = z.object({
-  word: z.string().min(1).max(20),
+  word: z.string().min(1).max(MAX_WORD_LENGTH),
   puzzle_number: z.number().int().nonnegative(),
 });
 

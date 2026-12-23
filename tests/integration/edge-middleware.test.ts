@@ -19,6 +19,11 @@ describe('Cloud Run Edge Middleware & Static Serving', () => {
       `sanakenno-static-${Date.now()}-${Math.random().toString(36).slice(2)}`,
     );
     fs.mkdirSync(tempStaticDir, { recursive: true });
+    fs.mkdirSync(path.join(tempStaticDir, 'assets'), { recursive: true });
+    fs.writeFileSync(
+      path.join(tempStaticDir, 'assets', 'app-abc123.js'),
+      'console.log("sanakenno");',
+    );
     fs.writeFileSync(
       path.join(tempStaticDir, 'index.html'),
       '<!doctype html><title>Sanakenno</title>',
@@ -104,6 +109,19 @@ describe('Cloud Run Edge Middleware & Static Serving', () => {
     expect(rootRes.status).toBe(200);
     expect(rootRes.headers.get('cache-control')).toBe('no-cache');
     expect(await rootRes.text()).toContain('<title>Sanakenno</title>');
+
+    const assetRes = await app.request('https://sanakenno.fi/assets/app-abc123.js', {
+      headers: { Host: 'sanakenno.fi' },
+    });
+    expect(assetRes.status).toBe(200);
+    expect(assetRes.headers.get('cache-control')).toBe('public, max-age=31536000, immutable');
+    expect(assetRes.headers.get('x-content-type-options')).toBe('nosniff');
+
+    const missingAssetRes = await app.request('https://sanakenno.fi/assets/missing.js', {
+      headers: { Host: 'sanakenno.fi' },
+    });
+    expect(missingAssetRes.status).toBe(404);
+    expect(missingAssetRes.headers.get('cache-control') ?? '').not.toContain('immutable');
 
     const swRes = await app.request('https://sanakenno.fi/sw.js', {
       headers: { Host: 'sanakenno.fi' },

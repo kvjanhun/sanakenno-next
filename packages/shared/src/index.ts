@@ -160,6 +160,17 @@ export {
   type LifetimeNoHintStats,
 } from './stats.js';
 
+export {
+  FINNISH_ALPHABET_ORDER,
+  FINNISH_LETTERS,
+  MIN_WORD_LENGTH,
+  MAX_WORD_LENGTH,
+  normalizeWord,
+  isFinnishAlphabetOnly,
+  normalizeLettersKey,
+  parseLettersList,
+} from './finnish.js';
+
 export { buildShareText } from './share-text.js';
 export { buildKotusUrl, getCanonicalLemma } from './kotus.js';
 export { isLikelyInflectedGuess, wordCountDifficultyLabel } from './inflection-hint.js';

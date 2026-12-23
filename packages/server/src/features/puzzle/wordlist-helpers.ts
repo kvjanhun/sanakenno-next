@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import {
   isPangram,
   matchSuffix,
+  parseLettersList,
   scoreWord,
   type HintData,
   type HintPangramDetail,
@@ -12,17 +13,6 @@ export interface ParsedPuzzleData {
   word_hashes: string[];
   max_score: number;
   hint_data: HintData;
-}
-
-function parseLettersListHelper(letters: string | string[]): string[] {
-  if (Array.isArray(letters)) {
-    return letters.map((l) => l.trim().toLowerCase()).filter(Boolean);
-  }
-  const separator = letters.includes(',') ? ',' : '';
-  return letters
-    .split(separator)
-    .map((l) => l.trim().toLowerCase())
-    .filter(Boolean);
 }
 
 /**
@@ -40,7 +30,7 @@ export function buildPuzzleDataFromWords(
   letters: string | string[],
   words: readonly string[],
 ): ParsedPuzzleData {
-  const letterList = parseLettersListHelper(letters);
+  const letterList = parseLettersList(letters);
   const allLetterSet = new Set(letterList);
   const sortedWords = [...words].sort();
 

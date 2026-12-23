@@ -3,6 +3,27 @@ import { sql, type Kysely } from 'kysely';
 import type { Database } from '../../db/schema.js';
 
 /**
+ * Return the precomputed `max_score` for an active puzzle slot without scanning `computed_data`.
+ * Returns `undefined` when the slot does not exist or is inactive, or `null` when `max_score` is unpopulated.
+ */
+export async function getActivePuzzleMaxScore(
+  db: Kysely<Database>,
+  slot: number,
+): Promise<number | null | undefined> {
+  const row = await db
+    .selectFrom('puzzles')
+    .select('max_score')
+    .where('slot', '=', slot)
+    .where('is_active', '=', 1)
+    .executeTakeFirst();
+
+  if (!row) return undefined;
+  if (row.max_score === null || row.max_score === undefined) return null;
+  const parsed = Number(row.max_score);
+  return Number.isInteger(parsed) && parsed > 0 ? parsed : null;
+}
+
+/**
  * Return true if the puzzle slot exists and has `is_active = 1`.
  */
 export async function isActivePuzzleSlot(db: Kysely<Database>, slot: number): Promise<boolean> {

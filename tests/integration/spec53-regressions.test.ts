@@ -45,7 +45,7 @@ describe('Spec 53 regressions (elapsed_ms, session_id, in_rotation, migration 00
     try {
       await harness.db
         .insertInto('puzzles')
-        .values([{ slot: 1, letters: 'a,e,i,k,l,n,s', center: 'a', is_active: 1 }])
+        .values([{ slot: 1, letters: 'a,e,i,k,l,n,s', center: 'a', is_active: 1, max_score: 100 }])
         .execute();
 
       const initRes = await harness.client.api.player.auth.init.$post();
@@ -108,7 +108,7 @@ describe('Spec 53 regressions (elapsed_ms, session_id, in_rotation, migration 00
     try {
       await harness.db
         .insertInto('puzzles')
-        .values([{ slot: 1, letters: 'a,e,i,k,l,n,s', center: 'a', is_active: 1 }])
+        .values([{ slot: 1, letters: 'a,e,i,k,l,n,s', center: 'a', is_active: 1, max_score: 100 }])
         .execute();
       const pwHash = await argon2.hash('admin-secret-123');
       await createAdminUser(harness.db, 'admin', pwHash);

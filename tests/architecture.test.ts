@@ -137,6 +137,7 @@ describe('Architectural Fitness Guardrails', () => {
       'packages/server/src/features/admin-puzzles/admin-puzzles.routes.ts',
       'packages/server/src/features/admin-suggestions/admin-suggestions.routes.ts',
       'packages/server/src/features/admin-analytics/admin-analytics.routes.ts',
+      'packages/server/src/features/admin-word-review/admin-word-review.routes.ts',
     ];
     const violations: string[] = [];
 
@@ -172,7 +173,7 @@ describe('Architectural Fitness Guardrails', () => {
     expect(violations).toEqual([]);
   });
 
-  it('requires every var(--color-*) referenced in @sanakenno/web to be defined in tokens.css', () => {
+  it('requires every var(--color-*) referenced in @sanakenno/web and @sanakenno/admin to be defined in tokens.css', () => {
     const tokensCss = fs.readFileSync(
       path.join(ROOT, 'packages/web/src/styles/tokens.css'),
       'utf8',
@@ -182,10 +183,13 @@ describe('Architectural Fitness Guardrails', () => {
       definedTokens.add(match[1]!);
     }
 
-    const webFiles = walkFiles(path.join(ROOT, 'packages/web/src'), ['.ts', '.tsx', '.css']);
+    const frontendFiles = [
+      ...walkFiles(path.join(ROOT, 'packages/web/src'), ['.ts', '.tsx', '.css']),
+      ...walkFiles(path.join(ROOT, 'packages/admin/src'), ['.ts', '.tsx', '.css']),
+    ];
     const missing: string[] = [];
 
-    for (const file of webFiles) {
+    for (const file of frontendFiles) {
       const rel = path.relative(ROOT, file).replaceAll('\\', '/');
       const content = fs.readFileSync(file, 'utf8');
       for (const match of content.matchAll(/var\(\s*(--color-[a-z0-9-]+)\s*[,)]/g)) {

@@ -9,21 +9,21 @@ sanakenno.fi/
   AGENTS.md                  # Agent-first operating rules & 1-Screen Curation Brief mandate
   OPEN_SOURCE_LICENSES.md    # Comprehensive open source & open data license attribution
   PROJECT_MAP.md             # Current architecture & domain invariants
-  Dockerfile                 # Multi-stage production container (Node 22 Alpine, commit.txt stamp)
+  Dockerfile                 # Single-pass native build + slim runtime container (Node 22 Alpine, commit.txt stamp)
   scripts/
     create-admin.ts          # Admin credential provisioning CLI
     dedup-cloned-players.ts  # Dry-run-by-default exact-ms cloned player deduplication CLI (SQLite & Turso)
     filter-kotus-wordlist.ts # Kotus dictionary filtering & hyphenated lemma extractor
     screenshot-targets.ts    # Desktop/mobile screenshot scenario targets (incl. settings & version-history) & CDP action builders
     screenshot.ts            # Single-CDP headless Chrome screenshot runner with auto server boot
-  .github/workflows/ci-web.yml# GitHub Actions CI & Cloud Run deploy workflow
+  .github/workflows/ci-web.yml# GitHub Actions CI & Cloud Run deploy workflow (incl. /api/health & /commit.txt parity check)
   specs/                     # Sequenced specs driving autonomous implementation
     archive/                 # Shipped historical specs (superseded point-in-time slices)
   packages/
-    shared/                  # @sanakenno/shared — Pure Finnish game logic (scoring, hint-data, inflection-hint, stats, achievements, sync-merge, kotus lemma links, share-text, honeycomb-theme, auth-types), unpadded CalVer `version-history.json` & helpers (`APP_VERSION`, `VERSION_HISTORY`), & Zod schemas
+    shared/                  # @sanakenno/shared — Pure Finnish game logic (finnish primitives, scoring, hint-data, inflection-hint, stats, achievements, sync-merge, kotus lemma links, share-text, honeycomb-theme, auth-types), unpadded CalVer `version-history.json` & helpers (`APP_VERSION`, `VERSION_HISTORY`), & bounded Zod schemas
     server/                  # @sanakenno/server — Hono RPC API + Kysely SQLite layer + Cloud Run edge middleware
       src/
-        edge-middleware.ts   # Canonical 302 host redirect (next/www -> sanakenno.fi), hono/secure-headers security headers, zero-DB MAINTENANCE_MODE app & PWA static serving
+        edge-middleware.ts   # Canonical 302 host redirect (next/www -> sanakenno.fi), single-config hono/secure-headers security headers, immutable `/assets/*` caching, zero-DB MAINTENANCE_MODE app & PWA static serving
         lib/                 # Shared server utilities (@hono/zod-validator error hook helper)
         db/                  # 17-table Kysely Database<Schema> (incl. `word_decisions` & `puzzles.frozen_at`), dual SQLite (BEGIN IMMEDIATE) & repo-owned Turso/libSQL dialect (libsql-dialect.ts), pre-commit interactive & single-write transient retry policy with Cloud Logging `db_retry` JSON warnings (retry.ts), unified async 0001-0014 migration runner with post-commit backfill, freeze stamping, & lock-free unfrozen-puzzle recompute hooks (async-migrations.ts, migration-helpers.ts), deterministic seed
         features/
