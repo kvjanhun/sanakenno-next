@@ -9,12 +9,16 @@ import {
 } from '@sanakenno/shared';
 
 describe('Version History & Unpadded CalVer Helpers', () => {
-  it('validates the bundled VERSION_HISTORY and derives APP_VERSION from the newest entry', () => {
+  it('validates the bundled VERSION_HISTORY with unique decreasing dates and derives APP_VERSION from the newest entry', () => {
     const validated = validateVersionHistory(VERSION_HISTORY);
-    expect(validated.length).toBeGreaterThanOrEqual(14);
+    expect(validated.length).toBeGreaterThanOrEqual(12);
     expect(APP_VERSION).toBe(VERSION_HISTORY[0]!.version);
     expect(CALVER_REGEX.test(APP_VERSION)).toBe(true);
     expect(VERSION_HISTORY[VERSION_HISTORY.length - 1]!.version).toBe('2026.11.1');
+
+    for (let i = 1; i < validated.length; i++) {
+      expect(validated[i - 1]!.date > validated[i]!.date).toBe(true);
+    }
   });
 
   it('formats ISO calendar dates in Finnish D.M.YYYY format and rejects invalid dates', () => {
@@ -98,6 +102,14 @@ describe('Version History & Unpadded CalVer Helpers', () => {
       ]),
     ).toThrow();
 
+    // Multiple versions on the same calendar day (max one version per calendar day)
+    expect(() =>
+      validateVersionHistory([
+        makeEntry('2026.12.2', '2026-12-10'),
+        makeEntry('2026.12.1', '2026-12-10'),
+      ]),
+    ).toThrow(/max one version per calendar day/i);
+
     // Increasing date despite decreasing version
     expect(() =>
       validateVersionHistory([
@@ -106,10 +118,16 @@ describe('Version History & Unpadded CalVer Helpers', () => {
       ]),
     ).toThrow();
 
-    // Changes count outside 1..3
+    // Combined same-day changes count allows 4..10 bullets, rejects 0 or >10
+    const tenChanges = Array.from({ length: 10 }, (_, idx) => `Parannus ${idx + 1}`);
+    expect(validateVersionHistory([makeEntry('2026.12.1', '2026-12-10', tenChanges)])).toHaveLength(
+      1,
+    );
     expect(() => validateVersionHistory([makeEntry('2026.12.1', '2026-12-10', [])])).toThrow();
     expect(() =>
-      validateVersionHistory([makeEntry('2026.12.1', '2026-12-10', ['1', '2', '3', '4'])]),
+      validateVersionHistory([
+        makeEntry('2026.12.1', '2026-12-10', [...tenChanges, 'Parannus 11']),
+      ]),
     ).toThrow();
   });
 });

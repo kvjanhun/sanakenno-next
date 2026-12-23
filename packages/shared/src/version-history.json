@@ -1,55 +1,31 @@
 [
   {
-    "version": "2026.12.9",
+    "version": "2026.12.5",
     "date": "2026-12-23",
     "changes": [
       "Parannettu synkronointia PWA-tilassa",
       "Korjauksia laiteyhdistämiseen ja sähköpostilinkkiin",
-      "Korjauksia peliajan laskentaan ja pisteiden yhdistämiseen"
-    ]
-  },
-  {
-    "version": "2026.12.8",
-    "date": "2026-12-23",
-    "changes": [
+      "Korjauksia peliajan laskentaan ja pisteiden yhdistämiseen",
       "Kiinteä fonttikoko pitkille sanoille",
       "Sanan tyhjennys pitkällä Poista-painalluksella",
-      "Pikanäppäinohjeet Säännöt-valikkoon"
-    ]
-  },
-  {
-    "version": "2026.12.7",
-    "date": "2026-12-21",
-    "changes": [
-      "Versiohistoria Asetukset-valikkoon"
-    ]
-  },
-  {
-    "version": "2026.12.6",
-    "date": "2026-12-21",
-    "changes": [
-      "Korjauksia arkiston ja saavutusten pisteytykseen"
-    ]
-  },
-  {
-    "version": "2026.12.5",
-    "date": "2026-12-21",
-    "changes": [
-      "Apukehotteen parannuksia"
+      "Näppäimistöohjeet Säännöt-valikkoon"
     ]
   },
   {
     "version": "2026.12.4",
-    "date": "2026-12-20",
+    "date": "2026-12-21",
     "changes": [
-      "Arkiston parannuksia",
-      "Kehote apujen käyttöön"
+      "Versiohistoria Asetukset-valikkoon",
+      "Korjauksia arkiston ja saavutusten pisteytykseen",
+      "Apukehotteen parannuksia"
     ]
   },
   {
     "version": "2026.12.3",
     "date": "2026-12-20",
     "changes": [
+      "Arkiston parannuksia",
+      "Kehote apujen käyttöön",
       "Uusi Sanataituri-taso (55 %) ja päivitetyt saavutusrajat",
       "Parannettu istunnon pysyvyyttä"
     ]

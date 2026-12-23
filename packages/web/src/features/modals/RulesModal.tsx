@@ -2,6 +2,9 @@ import { CheckIcon, CircleHelpIcon, SparklesIcon } from '../gameplay/icons.js';
 import { ModalShell } from './ModalShell.js';
 import { NextPuzzleCountdown } from './NextPuzzleCountdown.js';
 
+const KEYCAP_CLASS =
+  'inline-flex items-center justify-center min-w-[1.375rem] px-1 py-0.5 rounded border font-mono leading-none bg-[var(--color-bg-primary)]';
+
 export interface RulesModalProps {
   show: boolean;
   onClose: () => void;
@@ -189,53 +192,55 @@ export function RulesModal({ show, onClose }: RulesModalProps): React.JSX.Elemen
             className="font-semibold text-xs uppercase tracking-wider mb-1"
             style={{ color: 'var(--color-text-primary)' }}
           >
-            Pikanäppäimet
+            Pelaa näppäimistöllä
           </div>
           <ul className="space-y-1.5 pl-0 m-0 list-none text-xs leading-relaxed">
             <li>Kirjoita kirjaimia suoraan näppäimistöllä.</li>
             <li>
               <kbd
-                className="font-mono bg-[var(--color-bg-primary)] px-1 py-0.5 rounded border"
+                aria-label="Enter"
+                className={KEYCAP_CLASS}
                 style={{ borderColor: 'var(--color-border)' }}
               >
-                Enter
+                ↵
               </kbd>{' '}
               lähettää sanan ja{' '}
               <kbd
-                className="font-mono bg-[var(--color-bg-primary)] px-1 py-0.5 rounded border"
+                aria-label="Välilyönti"
+                className={KEYCAP_CLASS}
                 style={{ borderColor: 'var(--color-border)' }}
               >
-                Välilyönti
+                ␣
               </kbd>{' '}
               sekoittaa kirjaimet.
             </li>
             <li>
               <kbd
-                className="font-mono bg-[var(--color-bg-primary)] px-1 py-0.5 rounded border"
+                aria-label="Askelpalautin"
+                className={KEYCAP_CLASS}
                 style={{ borderColor: 'var(--color-border)' }}
               >
-                Askelpalautin
+                ⌫
               </kbd>{' '}
               poistaa kirjaimen;{' '}
-              <kbd
-                className="font-mono bg-[var(--color-bg-primary)] px-1 py-0.5 rounded border"
-                style={{ borderColor: 'var(--color-border)' }}
-              >
+              <kbd className={KEYCAP_CLASS} style={{ borderColor: 'var(--color-border)' }}>
                 Ctrl
               </kbd>
               /
               <kbd
-                className="font-mono bg-[var(--color-bg-primary)] px-1 py-0.5 rounded border"
+                aria-label="Command"
+                className={KEYCAP_CLASS}
                 style={{ borderColor: 'var(--color-border)' }}
               >
                 ⌘
               </kbd>{' '}
               +{' '}
               <kbd
-                className="font-mono bg-[var(--color-bg-primary)] px-1 py-0.5 rounded border"
+                aria-label="Askelpalautin"
+                className={KEYCAP_CLASS}
                 style={{ borderColor: 'var(--color-border)' }}
               >
-                Askelpalautin
+                ⌫
               </kbd>{' '}
               tai pitkä Poista-painallus tyhjentää koko sanan.
             </li>

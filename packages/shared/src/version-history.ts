@@ -50,7 +50,7 @@ export const VersionHistoryEntrySchema = z.object({
     .string()
     .regex(ISO_DATE_REGEX, 'Date must match YYYY-MM-DD')
     .refine((value) => parseIsoDateParts(value) !== null, 'Date must be a valid calendar date'),
-  changes: z.array(z.string().trim().min(1)).min(1).max(3),
+  changes: z.array(z.string().trim().min(1)).min(1).max(10),
 });
 
 export const VersionHistorySchema = z.array(VersionHistoryEntrySchema).min(1);
@@ -66,7 +66,8 @@ export interface VersionHistoryMonthGroup {
 
 /**
  * Validate a release history list for schema validity, date/month alignment,
- * uniqueness, strict newest-first order, and contiguous 1..K numbering per month.
+ * uniqueness, strictly decreasing dates (max one version per calendar day),
+ * strict newest-first order, and contiguous 1..K numbering per month.
  */
 export function validateVersionHistory(entries: unknown): VersionHistoryEntry[] {
   const parsed = VersionHistorySchema.parse(entries);
@@ -108,9 +109,9 @@ export function validateVersionHistory(entries: unknown): VersionHistoryEntry[] 
         );
       }
 
-      if (entry.date > prev.date) {
+      if (entry.date >= prev.date) {
         throw new Error(
-          `Version history dates must be non-increasing: ${prev.version} (${prev.date}) precedes ${entry.version} (${entry.date})`,
+          `Version history dates must be strictly decreasing (max one version per calendar day): ${prev.version} (${prev.date}) precedes ${entry.version} (${entry.date})`,
         );
       }
     }
