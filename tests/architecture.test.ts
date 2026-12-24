@@ -344,7 +344,16 @@ describe('Architectural Fitness Guardrails', () => {
     const entries = fs
       .readdirSync(skillsDir, { withFileTypes: true })
       .filter((entry) => entry.isDirectory());
-    expect(entries.length).toBeGreaterThan(0);
+    const skillNames = entries.map((entry) => entry.name);
+    for (const requiredSkill of [
+      'spec-next',
+      'execute-spec',
+      'critic-audit',
+      'curate-accept',
+      'autonomous-loop',
+    ]) {
+      expect(skillNames, `Missing required skill: ${requiredSkill}`).toContain(requiredSkill);
+    }
 
     for (const entry of entries) {
       const skillFile = path.join(skillsDir, entry.name, 'SKILL.md');

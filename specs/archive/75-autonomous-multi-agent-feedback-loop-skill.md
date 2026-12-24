@@ -1,6 +1,6 @@
 # Spec 75: Autonomous Multi-Agent Feedback Loop Skill (`autonomous-loop`)
 
-Status: approved
+Status: shipped
 Branch: spec/75-autonomous-multi-agent-feedback-loop-skill
 Execution: sequential
 Depends on: Spec 73
