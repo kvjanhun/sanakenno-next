@@ -9,23 +9,27 @@ This repository is operated **agent-first**. You (the agent) work autonomously i
 1. **No Code Without an Approved Spec:**
    - Every non-trivial change starts as a spec file in [`specs/`](specs/00-backlog.md) with `Status: approved`.
    - If a spec is `draft` or underspecified, refine it first (use `/grill-me` or the `spec-next` skill) and stop for sign-off.
-2. **Continuous Execution of Approved Queue (Never Stop After One Slice):**
-   - When multiple specs in [`specs/00-backlog.md`](specs/00-backlog.md) have `Status: approved`, execute them **continuously in sequence without pausing for human approval between slices**.
-   - Only stop when **every** `approved` spec in the backlog has reached `shipped`, or if an unresolvable product/UX contradiction forces a human decision.
-3. **Mechanical Gate Per Slice (`pnpm check:agent`):**
-   - No slice may be merged to `main` until `pnpm run check:agent` passes 100% (TypeScript across Kysely + Hono RPC + React, ESLint/Prettier, `tests/architecture.test.ts`, Vitest unit/integration, and production build).
+2. **Scoped Execution (Targeted `isolated` vs. Sequential Approved Queue):**
+   - **Targeted / `isolated` spec:** When asked to execute a specific spec (or one marked `Execution: isolated`), check out its unique `Branch: spec/NN-<slug>` from `origin/main` and implement **only** that spec—do not absorb other `approved` specs from `specs/00-backlog.md`.
+   - **Sequential queue:** When asked to execute the approved queue, execute sequential `approved` specs continuously back-to-back on one queue branch (`spec/NN-<slug>` or `spec/NN-MM-queue`, one atomic commit per spec) without pausing for human approval between slices, stopping only when every queued `approved` spec reaches `shipped` or an unresolvable product/UX contradiction forces a human decision.
+3. **Mechanical Gate Per Slice (`pnpm run check:agent`):**
+   - No slice may be committed as `shipped` or merged via PR until `pnpm run check:agent` passes 100% (TypeScript across Kysely + Hono RPC + React, ESLint/Prettier, `tests/architecture.test.ts`, Vitest unit/integration, and production build).
+   - Never push directly to `main` (pushes to `main` auto-deploy to production Cloud Run). Ship on a feature or queue branch via `gh pr create` (or leave the branch ready locally with the exact `git push` command if remote push/`gh` is unavailable or local-only was requested).
 4. **Independent Critic Audit Per Slice (`critic-audit`):**
-   - Before merging any slice to `main`, invoke a read-only subagent using the `critic-audit` skill to verify the diff against the spec, check for scope creep, and confirm new or updated tests honestly prove the spec's behavioral criteria (without mocking away what is being tested or asserting static styling/types). Self-heal any blocker findings before merging (`Status: shipped`) and advancing to the next `approved` spec.
-5. **The 1-Screen Curation Brief (<25 lines) at Queue Completion:**
+   - Before finalizing any slice as `shipped` on its branch, invoke a read-only subagent using the `critic-audit` skill to verify the diff against the spec, check for scope creep, and confirm new or updated tests honestly prove the spec's behavioral criteria (without mocking away what is being tested or asserting static styling/types). Self-heal any blocker findings before committing and advancing.
+5. **The 1-Screen Curation Brief (<25 lines) at Run Completion:**
    - Never dump long logs or 1,000-line essays after an autonomous run.
-   - Once all `approved` specs are `shipped`, present a single **Curation Brief** in **under 25 lines**:
+   - Once the target spec or queue finishes, present a single **Curation Brief** in **under 25 lines**:
      - **Changes & Why (3–5 bullets):** Only non-obvious architectural or domain choices.
      - **Blast Radius:** Shipped specs, feature slices, DB tables, and RPC endpoints.
      - **Version:** Resulting `APP_VERSION` — `<old> → <new> ("<bullet 1>", ...)` on a new release day, `<current> (same-day update: "<bullet 1>", ...)` when listing changes under today's existing version, or `<current> (unchanged — internal/admin slice)`.
      - **Proof:** Total test counts + key E2E/integration proofs.
+     - **Preview / PR:** GitHub PR link (plus active `http://localhost:5173` Remote Preview link when started for UI slices; local `gh pr checkout` is optional).
+     - **Action Required (Manual Ops):** Exact copy-paste commands/checklist whenever any shipped spec includes manual GCP, DNS, Secret Manager, or external steps (omit when none).
      - **Curator Prompt:** Any final UX/product judgment call.
-### 6. Mandatory Agent Visual Verification for UI Changes:
-   - Whenever a slice touches `.tsx` files, CSS stylesheets, or Tailwind tokens, the agent MUST run `pnpm run screenshot` (passing area/modal filters such as `pnpm run screenshot settings sync` when specific modals or panels are modified) and visually inspect the output using `read_file`.
+6. **Mandatory Agent Visual Verification for UI Changes:**
+   - Whenever a slice touches `.tsx` files, CSS stylesheets, or Tailwind tokens, the agent MUST run `pnpm run screenshot` (passing area/modal filters such as `pnpm run screenshot settings sync` when specific modals or panels are modified) and visually inspect the output with a file viewer.
+   - For UI slices in Remote mode, start `pnpm run dev` as a background daemon after checks pass so the curator can preview `http://localhost:5173` directly without pulling locally.
    - The Curation Brief must include confirmation that mobile (390px) and desktop (1280px) screenshots of the affected views were inspected.
 
 ---

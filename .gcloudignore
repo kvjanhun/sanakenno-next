@@ -1,6 +1,7 @@
 .gcloudignore
 .git
 .github
+.agents/
 node_modules/
 **/node_modules/
 dist/

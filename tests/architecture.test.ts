@@ -318,6 +318,10 @@ describe('Architectural Fitness Guardrails', () => {
         const status = statusMatch?.[1];
         if (relPrefix === 'archive/') {
           expect(status, `Archived spec ${specFile} must be shipped`).toBe('shipped');
+        } else {
+          expect(content, `${specFile} must have Execution: isolated or sequential header`).toMatch(
+            /^Execution:\s*(isolated|sequential)$/m,
+          );
         }
 
         const escapedFile = `${relPrefix}${specFile}`.replaceAll('.', '\\.');
@@ -330,8 +334,13 @@ describe('Architectural Fitness Guardrails', () => {
     }
   });
 
-  it('validates .agent/skills/*/SKILL.md frontmatter and absence of retired test:e2e or /sanakenno-next references', () => {
-    const skillsDir = path.join(ROOT, '.agent/skills');
+  it('validates .agents/skills/*/SKILL.md, .agents/environment.json, and absence of legacy .agent/skills or hardcoded /Users/ paths', () => {
+    expect(
+      fs.existsSync(path.join(ROOT, '.agent/skills')),
+      'Legacy .agent/skills must not exist — migrate to .agents/skills',
+    ).toBe(false);
+
+    const skillsDir = path.join(ROOT, '.agents/skills');
     const entries = fs
       .readdirSync(skillsDir, { withFileTypes: true })
       .filter((entry) => entry.isDirectory());
@@ -351,7 +360,21 @@ describe('Architectural Fitness Guardrails', () => {
         content,
         `${entry.name}/SKILL.md must not reference retired /sanakenno-next path`,
       ).not.toContain('/sanakenno-next');
+      expect(content, `${entry.name}/SKILL.md must not hardcode /Users/ macOS paths`).not.toContain(
+        '/Users/',
+      );
     }
+
+    const template = fs.readFileSync(path.join(ROOT, 'specs/TEMPLATE.md'), 'utf8');
+    expect(template, 'specs/TEMPLATE.md must not hardcode /Users/ macOS paths').not.toContain(
+      '/Users/',
+    );
+
+    const envJsonPath = path.join(ROOT, '.agents/environment.json');
+    expect(fs.existsSync(envJsonPath), '.agents/environment.json must exist').toBe(true);
+    const envConfig = JSON.parse(fs.readFileSync(envJsonPath, 'utf8')) as { install?: unknown };
+    expect(typeof envConfig.install).toBe('string');
+    expect(String(envConfig.install).trim().length).toBeGreaterThan(0);
   });
 
   it('enforces workspace-safe production dependency install in Dockerfile and ignores temporary GHA credentials', () => {

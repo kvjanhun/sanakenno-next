@@ -6,6 +6,7 @@ High-level map of what exists in `sanakenno.fi` and core domain invariants.
 
 ```text
 sanakenno.fi/
+  .agents/                   # Antigravity workspace skills (`skills/*/SKILL.md`) & Remote VM bootstrap (`environment.json`)
   AGENTS.md                  # Agent-first operating rules & 1-Screen Curation Brief mandate
   OPEN_SOURCE_LICENSES.md    # Comprehensive open source & open data license attribution
   PROJECT_MAP.md             # Current architecture & domain invariants

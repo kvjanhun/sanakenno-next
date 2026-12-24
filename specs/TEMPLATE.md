@@ -2,7 +2,8 @@
 
 Status: draft
 Branch: spec/NN-<slug>
-Reference (1.0): <paths in /Users/erezac/Projects/sanakenno if applicable>
+Execution: isolated | sequential
+Depends on: Spec MM (omit when Execution: isolated)
 
 ## 1. Objective
 
@@ -10,7 +11,7 @@ One or two sentences stating what capability this vertical slice adds or improve
 
 ## 2. Invariants & Non-Goals
 
-- What domain rules must hold (e.g. `slot` vs `display_number`, SQLite schema parity with production `sanakenno.db`).
+- What domain rules must hold (e.g. `slot` vs `display_number`, SQLite schema parity with production DB).
 - What is explicitly **out of scope** for this spec so the agent does not over-build.
 
 ## 3. Contract & Architecture
@@ -19,7 +20,8 @@ One or two sentences stating what capability this vertical slice adds or improve
 - **Kysely Queries (`@sanakenno/server`):**
 - **Hono RPC Routes (`@sanakenno/server`):**
 - **Frontend Slice (`@sanakenno/web`):**
-- **Version History (`packages/shared/src/version-history.json`):** `Skip (internal / admin / infra / refactor / test / chore)` OR `Player-facing (Finnish bullets):` followed by 1–3 short Finnish noun-phrase bullets (2–8 words, no trailing period; never hardcode `YYYY.M.N` or date — execution prepends a new `YYYY.M.N` only if today has no entry yet, otherwise appends bullets under today's version) OR `Amend current entry:` when refining an existing bullet on the newest entry.
+- **Version History (`packages/shared/src/version-history.json`):** `Skip (internal / admin / infra / refactor / test / chore)` OR `Player-facing (Finnish bullets):` followed by 1–3 short Finnish noun-phrase bullets (2–8 words, no trailing period; never hardcode `YYYY.M.N` or date — execution checks `TZ=Europe/Helsinki date +%Y-%m-%d` and prepends a new `YYYY.M.N` only if today has no entry yet, otherwise appends bullets under today's version) OR `Amend current entry:` when refining an existing bullet on the newest entry.
+- **Manual / External Steps (if any):** Omit when none; otherwise list exact copy-paste human actions (GCP, DNS, Secret Manager, external config) that executing agents must surface in the PR description and Curation Brief.
 
 ## 4. Acceptance Criteria & Verification
 
