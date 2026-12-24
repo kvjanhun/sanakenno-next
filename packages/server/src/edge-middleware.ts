@@ -10,7 +10,13 @@ import type { Database } from './db/schema.js';
 
 export const CANONICAL_ORIGIN = 'https://sanakenno.fi';
 
-const REDIRECT_HOSTS = new Set(['next.sanakenno.fi', 'www.sanakenno.fi']);
+const REDIRECT_HOSTS = new Set(['www.sanakenno.fi']);
+const STAGING_ROBOTS_TXT = 'User-agent: *\nDisallow: /\n';
+
+/** Return true when `APP_ENV` explicitly designates the staging environment. */
+export function isStagingEnv(appEnv?: string): boolean {
+  return appEnv?.trim().toLowerCase() === 'staging';
+}
 
 function camelToKebab(value: string): string {
   return value.replace(/[A-Z]/g, (m) => `-${m.toLowerCase()}`);
@@ -68,35 +74,63 @@ function extractRequestHost(rawHeader: string | undefined): string {
 }
 
 /**
- * Middleware that 302-redirects `next.sanakenno.fi` and `www.sanakenno.fi` to
- * `https://sanakenno.fi` (exempting `/api/health` for infrastructure probes)
- * and sets PWA caching / manifest headers.
+ * Create middleware that 302-redirects `www.sanakenno.fi` to `https://sanakenno.fi`
+ * (exempting `/api/health` for infrastructure probes), enforces `X-Robots-Tag: noindex, nofollow`
+ * and `/robots.txt` when `APP_ENV=staging`, and sets PWA caching / manifest headers.
  */
-export const edgeMiddleware: MiddlewareHandler = async (c, next) => {
-  const host =
-    extractRequestHost(c.req.header('x-forwarded-host')) ||
-    extractRequestHost(c.req.header('host'));
+export function createEdgeMiddleware(
+  appEnv: string | undefined = process.env.APP_ENV,
+): MiddlewareHandler {
+  const staging = isStagingEnv(appEnv);
 
-  if (REDIRECT_HOSTS.has(host) && c.req.path !== '/api/health') {
-    const reqUrl = new URL(c.req.url, CANONICAL_ORIGIN);
-    const target = `${CANONICAL_ORIGIN}${reqUrl.pathname}${reqUrl.search}`;
-    c.header('Cache-Control', 'no-store');
-    return c.redirect(target, 302);
-  }
+  return async (c, next) => {
+    if (
+      staging &&
+      c.req.path === '/robots.txt' &&
+      (c.req.method === 'GET' || c.req.method === 'HEAD')
+    ) {
+      c.header('X-Robots-Tag', 'noindex, nofollow');
+      c.header('Cache-Control', 'no-store');
+      c.header('Content-Type', 'text/plain; charset=utf-8');
+      return c.text(STAGING_ROBOTS_TXT, 200);
+    }
 
-  await next();
+    const host =
+      extractRequestHost(c.req.header('x-forwarded-host')) ||
+      extractRequestHost(c.req.header('host'));
 
-  if (
-    c.res.status < 500 &&
-    (c.req.path === '/sw.js' || c.req.path === '/' || c.req.path === '/index.html')
-  ) {
-    c.header('Cache-Control', 'no-cache');
-  } else if (c.req.path.startsWith('/assets/') && c.res.status >= 200 && c.res.status < 300) {
-    c.header('Cache-Control', 'public, max-age=31536000, immutable');
-  } else if (c.req.path === '/manifest.webmanifest' && c.res.status >= 200 && c.res.status < 300) {
-    c.header('Content-Type', 'application/manifest+json');
-  }
-};
+    if (REDIRECT_HOSTS.has(host) && c.req.path !== '/api/health') {
+      const reqUrl = new URL(c.req.url, CANONICAL_ORIGIN);
+      const target = `${CANONICAL_ORIGIN}${reqUrl.pathname}${reqUrl.search}`;
+      if (staging) c.header('X-Robots-Tag', 'noindex, nofollow');
+      c.header('Cache-Control', 'no-store');
+      return c.redirect(target, 302);
+    }
+
+    await next();
+
+    if (staging) {
+      c.header('X-Robots-Tag', 'noindex, nofollow');
+    }
+
+    if (
+      c.res.status < 500 &&
+      (c.req.path === '/sw.js' || c.req.path === '/' || c.req.path === '/index.html')
+    ) {
+      c.header('Cache-Control', 'no-cache');
+    } else if (c.req.path.startsWith('/assets/') && c.res.status >= 200 && c.res.status < 300) {
+      c.header('Cache-Control', 'public, max-age=31536000, immutable');
+    } else if (
+      c.req.path === '/manifest.webmanifest' &&
+      c.res.status >= 200 &&
+      c.res.status < 300
+    ) {
+      c.header('Content-Type', 'application/manifest+json');
+    }
+  };
+}
+
+export const edgeMiddleware: MiddlewareHandler = (c, next) => createEdgeMiddleware()(c, next);
 
 /**
  * Resolve the built frontend directory (`dist/`) when running in production or standalone mode.
@@ -158,10 +192,13 @@ const MAINTENANCE_HTML = `<!doctype html>
 /**
  * Create a database-free maintenance Hono application for zero-write-overlap cutovers.
  */
-export function createMaintenanceApp(staticDir: string | null = findStaticDir()): Hono {
+export function createMaintenanceApp(
+  staticDir: string | null = findStaticDir(),
+  appEnv: string | undefined = process.env.APP_ENV,
+): Hono {
   const app = new Hono();
   app.use('*', edgeSecureHeadersMiddleware);
-  app.use('*', edgeMiddleware);
+  app.use('*', createEdgeMiddleware(appEnv));
 
   app.get('/api/health', (c) => {
     c.header('Cache-Control', 'no-store');
@@ -203,12 +240,13 @@ export function createServerApp(
   db: Kysely<Database>,
   staticDir: string | null = findStaticDir(),
   engine: DbEngine = 'kysely-sqlite',
+  appEnv: string | undefined = process.env.APP_ENV,
 ): Hono {
   const app = new Hono();
   const apiApp = createApp(db, engine);
 
   app.use('*', edgeSecureHeadersMiddleware);
-  app.use('*', edgeMiddleware);
+  app.use('*', createEdgeMiddleware(appEnv));
   app.route('/', apiApp);
 
   app.get('/commit.txt', (c) => {

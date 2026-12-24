@@ -30,6 +30,7 @@ pnpm run check:agent   # Format + Typecheck + ESLint + Architecture Fitness + Un
 
 Sanakenno deploys to **Google Cloud Run** (`europe-north1`, `512Mi` RAM, `--max-instances 3`) via [`.github/workflows/ci-web.yml`](.github/workflows/ci-web.yml) and [`Dockerfile`](Dockerfile):
 
+- Same-repo pull requests deploy isolated tagged preview revisions to `sanakenno-staging` (`APP_ENV=staging`, ephemeral auto-seeded SQLite, `X-Robots-Tag: noindex, nofollow`, `/robots.txt`) with sticky PR preview links cleaned up on PR close.
 - The multi-stage Docker build compiles `@sanakenno/shared`, `@sanakenno/server`, and `@sanakenno/web`, booting directly via `node packages/server/dist/index.js`.
 - Production data lives in managed **Turso (libSQL)** (`aws-eu-north-1`) with credentials injected through GCP Secret Manager (`TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN`).
 - Graceful `SIGTERM` / `SIGINT` shutdown in `packages/server/src/index.ts` drains HTTP connections and closes the database pool cleanly.

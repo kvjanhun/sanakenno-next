@@ -318,6 +318,10 @@ describe('Architectural Fitness Guardrails', () => {
         const status = statusMatch?.[1];
         if (relPrefix === 'archive/') {
           expect(status, `Archived spec ${specFile} must be shipped`).toBe('shipped');
+        } else {
+          expect(content, `${specFile} must have Execution: isolated or sequential header`).toMatch(
+            /^Execution:\s*(isolated|sequential)$/m,
+          );
         }
 
         const escapedFile = `${relPrefix}${specFile}`.replaceAll('.', '\\.');
@@ -330,12 +334,26 @@ describe('Architectural Fitness Guardrails', () => {
     }
   });
 
-  it('validates .agent/skills/*/SKILL.md frontmatter and absence of retired test:e2e or /sanakenno-next references', () => {
-    const skillsDir = path.join(ROOT, '.agent/skills');
+  it('validates .agents/skills/*/SKILL.md, .agents/environment.json, and absence of legacy .agent/skills or hardcoded /Users/ paths', () => {
+    expect(
+      fs.existsSync(path.join(ROOT, '.agent/skills')),
+      'Legacy .agent/skills must not exist — migrate to .agents/skills',
+    ).toBe(false);
+
+    const skillsDir = path.join(ROOT, '.agents/skills');
     const entries = fs
       .readdirSync(skillsDir, { withFileTypes: true })
       .filter((entry) => entry.isDirectory());
-    expect(entries.length).toBeGreaterThan(0);
+    const skillNames = entries.map((entry) => entry.name);
+    for (const requiredSkill of [
+      'spec-next',
+      'execute-spec',
+      'critic-audit',
+      'curate-accept',
+      'autonomous-loop',
+    ]) {
+      expect(skillNames, `Missing required skill: ${requiredSkill}`).toContain(requiredSkill);
+    }
 
     for (const entry of entries) {
       const skillFile = path.join(skillsDir, entry.name, 'SKILL.md');
@@ -347,11 +365,46 @@ describe('Architectural Fitness Guardrails', () => {
       expect(content, `${entry.name}/SKILL.md must not reference retired test:e2e`).not.toContain(
         'test:e2e',
       );
-      expect(
-        content,
-        `${entry.name}/SKILL.md must not reference retired /sanakenno-next path`,
-      ).not.toContain('/sanakenno-next');
+      expect(content, `${entry.name}/SKILL.md must not hardcode /Users/ macOS paths`).not.toContain(
+        '/Users/',
+      );
     }
+
+    const template = fs.readFileSync(path.join(ROOT, 'specs/TEMPLATE.md'), 'utf8');
+    expect(template, 'specs/TEMPLATE.md must not hardcode /Users/ macOS paths').not.toContain(
+      '/Users/',
+    );
+
+    const envJsonPath = path.join(ROOT, '.agents/environment.json');
+    expect(fs.existsSync(envJsonPath), '.agents/environment.json must exist').toBe(true);
+    const envConfig = JSON.parse(fs.readFileSync(envJsonPath, 'utf8')) as { install?: unknown };
+    expect(typeof envConfig.install).toBe('string');
+    expect(String(envConfig.install).trim().length).toBeGreaterThan(0);
+  });
+
+  it('forbids retired legacy next service and host names in active repo files', () => {
+    const legacyService = ['sanakenno', 'next'].join('-');
+    const legacyHost = ['next', 'sanakenno.fi'].join('.');
+    const files = [
+      path.join(ROOT, 'package.json'),
+      path.join(ROOT, 'PROJECT_MAP.md'),
+      path.join(ROOT, 'README.md'),
+      path.join(ROOT, '.github/workflows/ci-web.yml'),
+      ...walkFiles(path.join(ROOT, 'scripts'), ['.ts', '.tsx', '.js', '.sh']),
+      ...walkFiles(path.join(ROOT, 'packages'), ['.ts', '.tsx', '.json', '.html', '.css']),
+      ...walkFiles(path.join(ROOT, '.agents'), ['.md', '.json']),
+      ...walkFiles(path.join(ROOT, 'tests/integration'), ['.ts', '.tsx']),
+    ];
+
+    const violations: string[] = [];
+    for (const file of files) {
+      const content = fs.readFileSync(file, 'utf8');
+      if (content.includes(legacyService) || content.includes(legacyHost)) {
+        violations.push(path.relative(ROOT, file).replaceAll('\\', '/'));
+      }
+    }
+
+    expect(violations).toEqual([]);
   });
 
   it('enforces workspace-safe production dependency install in Dockerfile and ignores temporary GHA credentials', () => {

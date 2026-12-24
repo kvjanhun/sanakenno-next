@@ -4,6 +4,7 @@ import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createDb } from '../../packages/server/src/db/connection.js';
 import {
+  createMaintenanceApp,
   createServerApp,
   EDGE_SECURITY_HEADERS,
 } from '../../packages/server/src/edge-middleware.js';
@@ -53,13 +54,13 @@ describe('Cloud Run Edge Middleware & Static Serving', () => {
     }
   });
 
-  it('302-redirects next.sanakenno.fi and www.sanakenno.fi to https://sanakenno.fi preserving path and query', async () => {
-    const nextRes = await app.request('https://next.sanakenno.fi/?transfer=abc123', {
-      headers: { Host: 'next.sanakenno.fi' },
+  it('302-redirects www.sanakenno.fi to https://sanakenno.fi and does not redirect the retired legacy host', async () => {
+    const legacyHost = ['next', 'sanakenno.fi'].join('.');
+    const nextRes = await app.request(`https://${legacyHost}/?transfer=abc123`, {
+      headers: { Host: legacyHost },
     });
-    expect(nextRes.status).toBe(302);
-    expect(nextRes.headers.get('location')).toBe('https://sanakenno.fi/?transfer=abc123');
-    expect(nextRes.headers.get('cache-control')).toBe('no-store');
+    expect(nextRes.status).toBe(200);
+    expect(nextRes.headers.get('location')).toBeNull();
 
     const wwwRes = await app.request('https://www.sanakenno.fi/api/puzzle', {
       headers: { 'X-Forwarded-Host': 'www.sanakenno.fi:443' },
@@ -69,21 +70,29 @@ describe('Cloud Run Edge Middleware & Static Serving', () => {
     expect(wwwRes.headers.get('cache-control')).toBe('no-store');
   });
 
-  it('allows /api/health without redirect on next.sanakenno.fi and *.run.app for health probes', async () => {
-    const nextHealth = await app.request('https://next.sanakenno.fi/api/health', {
-      headers: { Host: 'next.sanakenno.fi' },
-    });
-    expect(nextHealth.status).toBe(200);
-    const body = (await nextHealth.json()) as { status: string };
-    expect(body.status).toBe('ok');
+  it('allows /api/health without redirect on *.run.app and omits X-Robots-Tag and /robots.txt in production', async () => {
+    const prodApp = createServerApp(db, tempStaticDir, 'kysely-sqlite', 'production');
 
-    const runAppHealth = await app.request(
-      'https://sanakenno-next-712588936092.europe-north1.run.app/api/health',
+    const runAppHealth = await prodApp.request(
+      'https://sanakenno-712588936092.europe-north1.run.app/api/health',
       {
-        headers: { Host: 'sanakenno-next-712588936092.europe-north1.run.app' },
+        headers: { Host: 'sanakenno-712588936092.europe-north1.run.app' },
       },
     );
     expect(runAppHealth.status).toBe(200);
+    const body = (await runAppHealth.json()) as { status: string };
+    expect(body.status).toBe('ok');
+    expect(runAppHealth.headers.get('x-robots-tag')).toBeNull();
+
+    const rootRes = await prodApp.request('https://sanakenno.fi/', {
+      headers: { Host: 'sanakenno.fi' },
+    });
+    expect(rootRes.headers.get('x-robots-tag')).toBeNull();
+
+    const robotsRes = await prodApp.request('https://sanakenno.fi/robots.txt', {
+      headers: { Host: 'sanakenno.fi' },
+    });
+    expect(robotsRes.status).toBe(404);
   });
 
   it('emits Google-recommended browser security headers on API, HTML, and 404 responses', async () => {
@@ -210,5 +219,57 @@ describe('Cloud Run Edge Middleware & Static Serving', () => {
       if (prevCommit === undefined) delete process.env.GIT_COMMIT;
       else process.env.GIT_COMMIT = prevCommit;
     }
+  });
+
+  it('serves staging without redirects, emits X-Robots-Tag: noindex, nofollow on all responses, and blocks crawlers on /robots.txt', async () => {
+    const stagingApp = createServerApp(db, tempStaticDir, 'kysely-sqlite', 'staging');
+    const maintenanceStagingApp = createMaintenanceApp(tempStaticDir, 'staging');
+
+    for (const host of ['staging.sanakenno.fi', 'pr-74---sanakenno-staging.run.app']) {
+      const rootRes = await stagingApp.request(`https://${host}/`, { headers: { Host: host } });
+      expect(rootRes.status).toBe(200);
+      expect(rootRes.headers.get('location')).toBeNull();
+      expect(rootRes.headers.get('x-robots-tag')).toBe('noindex, nofollow');
+    }
+
+    const healthRes = await stagingApp.request('https://staging.sanakenno.fi/api/health', {
+      headers: { Host: 'staging.sanakenno.fi' },
+    });
+    expect(healthRes.status).toBe(200);
+    expect(healthRes.headers.get('x-robots-tag')).toBe('noindex, nofollow');
+
+    const assetRes = await stagingApp.request('https://staging.sanakenno.fi/assets/app-abc123.js', {
+      headers: { Host: 'staging.sanakenno.fi' },
+    });
+    expect(assetRes.status).toBe(200);
+    expect(assetRes.headers.get('x-robots-tag')).toBe('noindex, nofollow');
+
+    const notFoundRes = await stagingApp.request('https://staging.sanakenno.fi/unknown-route', {
+      headers: { Host: 'staging.sanakenno.fi' },
+    });
+    expect(notFoundRes.status).toBe(404);
+    expect(notFoundRes.headers.get('x-robots-tag')).toBe('noindex, nofollow');
+
+    const robotsRes = await stagingApp.request('https://staging.sanakenno.fi/robots.txt', {
+      headers: { Host: 'staging.sanakenno.fi' },
+    });
+    expect(robotsRes.status).toBe(200);
+    expect(robotsRes.headers.get('content-type')).toContain('text/plain');
+    expect(robotsRes.headers.get('cache-control')).toBe('no-store');
+    expect(robotsRes.headers.get('x-robots-tag')).toBe('noindex, nofollow');
+    expect(await robotsRes.text()).toBe('User-agent: *\nDisallow: /\n');
+
+    const maintRes = await maintenanceStagingApp.request('https://staging.sanakenno.fi/', {
+      headers: { Host: 'staging.sanakenno.fi' },
+    });
+    expect(maintRes.status).toBe(503);
+    expect(maintRes.headers.get('x-robots-tag')).toBe('noindex, nofollow');
+
+    const maintRobots = await maintenanceStagingApp.request(
+      'https://staging.sanakenno.fi/robots.txt',
+      { headers: { Host: 'staging.sanakenno.fi' } },
+    );
+    expect(maintRobots.status).toBe(200);
+    expect(await maintRobots.text()).toBe('User-agent: *\nDisallow: /\n');
   });
 });

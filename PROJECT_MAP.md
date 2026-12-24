@@ -6,6 +6,7 @@ High-level map of what exists in `sanakenno.fi` and core domain invariants.
 
 ```text
 sanakenno.fi/
+  .agents/                   # Antigravity workspace skills (`skills/*/SKILL.md`) & Remote VM bootstrap (`environment.json`)
   AGENTS.md                  # Agent-first operating rules & 1-Screen Curation Brief mandate
   OPEN_SOURCE_LICENSES.md    # Comprehensive open source & open data license attribution
   PROJECT_MAP.md             # Current architecture & domain invariants
@@ -16,14 +17,14 @@ sanakenno.fi/
     filter-kotus-wordlist.ts # Kotus dictionary filtering & hyphenated lemma extractor
     screenshot-targets.ts    # Desktop/mobile screenshot scenario targets (incl. settings, version-history, long-word & rules) & CDP action builders
     screenshot.ts            # Single-CDP headless Chrome screenshot runner with auto server boot
-  .github/workflows/ci-web.yml# GitHub Actions CI & Cloud Run deploy workflow (incl. /api/health & /commit.txt parity check)
+  .github/workflows/ci-web.yml# GitHub Actions CI, `sanakenno-staging` per-PR previews & tag cleanup, and `sanakenno` Cloud Run prod deploy (incl. /api/health & /commit.txt parity check)
   specs/                     # Sequenced specs driving autonomous implementation
     archive/                 # Shipped historical specs (superseded point-in-time slices)
   packages/
     shared/                  # @sanakenno/shared — Pure Finnish game logic (finnish primitives, scoring, hint-data, inflection-hint, stats, achievements, sync-merge, kotus lemma links, share-text, honeycomb-theme, auth-types), unpadded CalVer `version-history.json` & helpers (`APP_VERSION`, `VERSION_HISTORY`), & bounded Zod schemas
     server/                  # @sanakenno/server — Hono RPC API + Kysely SQLite layer + Cloud Run edge middleware
       src/
-        edge-middleware.ts   # Canonical 302 host redirect (next/www -> sanakenno.fi), single-config hono/secure-headers security headers, immutable `/assets/*` caching, zero-DB MAINTENANCE_MODE app & PWA static serving
+        edge-middleware.ts   # Canonical 302 host redirect (www -> sanakenno.fi), staging `X-Robots-Tag: noindex, nofollow` & `/robots.txt` (`APP_ENV=staging`), single-config hono/secure-headers security headers, immutable `/assets/*` caching, zero-DB MAINTENANCE_MODE app & PWA static serving
         lib/                 # Shared server utilities (@hono/zod-validator error hook helper)
         db/                  # 17-table Kysely Database<Schema> (incl. `word_decisions` & `puzzles.frozen_at`), dual SQLite (BEGIN IMMEDIATE) & repo-owned Turso/libSQL dialect (libsql-dialect.ts), pre-commit interactive & single-write transient retry policy with Cloud Logging `db_retry` JSON warnings (retry.ts), unified async 0001-0014 migration runner with post-commit backfill, freeze stamping, & lock-free unfrozen-puzzle recompute hooks (async-migrations.ts, migration-helpers.ts), deterministic seed
         features/
