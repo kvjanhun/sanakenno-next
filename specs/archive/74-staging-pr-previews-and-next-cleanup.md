@@ -1,6 +1,6 @@
 # Spec 74: Cloud Run Staging Per-PR Previews & Legacy next Cleanup
 
-Status: approved
+Status: shipped
 Branch: spec/74-staging-pr-previews-and-next-cleanup
 Execution: sequential
 Depends on: Spec 73

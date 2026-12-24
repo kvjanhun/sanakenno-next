@@ -356,10 +356,6 @@ describe('Architectural Fitness Guardrails', () => {
       expect(content, `${entry.name}/SKILL.md must not reference retired test:e2e`).not.toContain(
         'test:e2e',
       );
-      expect(
-        content,
-        `${entry.name}/SKILL.md must not reference retired /sanakenno-next path`,
-      ).not.toContain('/sanakenno-next');
       expect(content, `${entry.name}/SKILL.md must not hardcode /Users/ macOS paths`).not.toContain(
         '/Users/',
       );
@@ -375,6 +371,31 @@ describe('Architectural Fitness Guardrails', () => {
     const envConfig = JSON.parse(fs.readFileSync(envJsonPath, 'utf8')) as { install?: unknown };
     expect(typeof envConfig.install).toBe('string');
     expect(String(envConfig.install).trim().length).toBeGreaterThan(0);
+  });
+
+  it('forbids retired legacy next service and host names in active repo files', () => {
+    const legacyService = ['sanakenno', 'next'].join('-');
+    const legacyHost = ['next', 'sanakenno.fi'].join('.');
+    const files = [
+      path.join(ROOT, 'package.json'),
+      path.join(ROOT, 'PROJECT_MAP.md'),
+      path.join(ROOT, 'README.md'),
+      path.join(ROOT, '.github/workflows/ci-web.yml'),
+      ...walkFiles(path.join(ROOT, 'scripts'), ['.ts', '.tsx', '.js', '.sh']),
+      ...walkFiles(path.join(ROOT, 'packages'), ['.ts', '.tsx', '.json', '.html', '.css']),
+      ...walkFiles(path.join(ROOT, '.agents'), ['.md', '.json']),
+      ...walkFiles(path.join(ROOT, 'tests/integration'), ['.ts', '.tsx']),
+    ];
+
+    const violations: string[] = [];
+    for (const file of files) {
+      const content = fs.readFileSync(file, 'utf8');
+      if (content.includes(legacyService) || content.includes(legacyHost)) {
+        violations.push(path.relative(ROOT, file).replaceAll('\\', '/'));
+      }
+    }
+
+    expect(violations).toEqual([]);
   });
 
   it('enforces workspace-safe production dependency install in Dockerfile and ignores temporary GHA credentials', () => {

@@ -1,7 +1,7 @@
 #!/usr/bin/env -S npx tsx
 
 /**
- * CLI script to create an admin account in sanakenno-next.
+ * CLI script to create an admin account in sanakenno.
  *
  * Usage: pnpm exec tsx scripts/create-admin.ts
  */
