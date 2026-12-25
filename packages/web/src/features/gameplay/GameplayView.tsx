@@ -1,13 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { ArchiveModal } from '../modals/ArchiveModal.js';
-import { PuzzleWordsModal } from '../modals/PuzzleWordsModal.js';
-import { RulesModal } from '../modals/RulesModal.js';
-import { SettingsModal } from '../modals/SettingsModal.js';
-import { StatsModal } from '../modals/StatsModal.js';
-import { VersionHistoryModal } from '../modals/VersionHistoryModal.js';
-import { ConnectBanner } from '../player-sync/ConnectBanner.js';
-import { SyncModal } from '../player-sync/SyncModal.js';
 import { useAuthStore } from '../player-sync/useAuthStore.js';
 import { useForegroundSync } from '../player-sync/useForegroundSync.js';
 import { usePaletteStore } from '../theme/usePaletteStore.js';
@@ -16,6 +8,7 @@ import { AnnouncementBanner } from './AnnouncementBanner.js';
 import { Celebration } from './Celebration.js';
 import { FoundWords } from './FoundWords.js';
 import { GameControls } from './GameControls.js';
+import { GameplayModals, type RevealPuzzleTarget } from './GameplayModals.js';
 import { HintPanels } from './HintPanels.js';
 import { Honeycomb } from './Honeycomb.js';
 import { ArrowLeftIcon, CalendarIcon, CircleHelpIcon, SettingsIcon, StatsIcon } from './icons.js';
@@ -38,10 +31,7 @@ export function GameplayView(): React.JSX.Element {
   const themeId = usePaletteStore((s) => s.themeId);
   const scheme = useThemePreferenceStore((s) => s.resolvedScheme);
 
-  const [revealPuzzle, setRevealPuzzle] = useState<{
-    puzzleNumber: number;
-    displayNumber: number;
-  } | null>(null);
+  const [revealPuzzle, setRevealPuzzle] = useState<RevealPuzzleTarget | null>(null);
 
   const puzzle = useGameStore((s) => s.puzzle);
   const currentWord = useGameStore((s) => s.currentWord);
@@ -107,7 +97,6 @@ export function GameplayView(): React.JSX.Element {
   useEffect(() => () => void useAuthStore.getState().flushPendingSync(), [viewingPuzzleDate]);
 
   const [connectToken, setConnectToken] = useState<string | null>(null);
-  const sessionCount = useAuthStore((s) => s.sessionCount);
 
   useEffect(() => {
     void useAuthStore.getState().initialize();
@@ -275,73 +264,14 @@ export function GameplayView(): React.JSX.Element {
         </div>
       </header>
 
-      {showRules && (
-        <RulesModal show={showRules} onClose={() => useUiStore.getState().setShowRules(false)} />
-      )}
-      {showSettings && (
-        <SettingsModal
-          show={showSettings}
-          onClose={() => useUiStore.getState().setShowSettings(false)}
-          onOpenSync={() => {
-            useUiStore.getState().setShowSettings(false);
-            useUiStore.getState().setShowAuth(true);
-          }}
-          onOpenVersionHistory={() => {
-            useUiStore.getState().setShowSettings(false);
-            useUiStore.getState().setShowVersionHistory(true);
-          }}
-          sessionCount={sessionCount}
-        />
-      )}
-      {showVersionHistory && (
-        <VersionHistoryModal
-          show={showVersionHistory}
-          onClose={() => useUiStore.getState().setShowVersionHistory(false)}
-          onBack={() => {
-            useUiStore.getState().setShowVersionHistory(false);
-            useUiStore.getState().setShowSettings(true);
-          }}
-        />
-      )}
-      {showAuth && (
-        <SyncModal show={showAuth} onClose={() => useUiStore.getState().setShowAuth(false)} />
-      )}
-      {showArchive && (
-        <ArchiveModal
-          show={showArchive}
-          onClose={() => useUiStore.getState().setShowArchive(false)}
-          onSelectPuzzle={(_puzzleNumber, date) => {
-            useUiStore.getState().setViewingPuzzleDate(date);
-            useUiStore.getState().setShowArchive(false);
-          }}
-          onRevealAnswers={(puzzleNumber, displayNumber) => {
-            useUiStore.getState().setShowArchive(false);
-            setRevealPuzzle({ puzzleNumber, displayNumber });
-          }}
-          currentPuzzleNumber={puzzle?.puzzle_number ?? null}
-        />
-      )}
-      {revealPuzzle !== null && (
-        <PuzzleWordsModal
-          show={revealPuzzle !== null}
-          onClose={() => setRevealPuzzle(null)}
-          onBack={() => {
-            setRevealPuzzle(null);
-            useUiStore.getState().setShowArchive(true);
-          }}
-          puzzleNumber={revealPuzzle?.puzzleNumber ?? null}
-          displayNumber={revealPuzzle?.displayNumber}
-        />
-      )}
-      {showStats && (
-        <StatsModal
-          show={showStats}
-          onClose={() => useUiStore.getState().setShowStats(false)}
-          onShare={handleShare}
-          shareCopied={shareCopied}
-        />
-      )}
-      <ConnectBanner token={connectToken} onClose={() => setConnectToken(null)} />
+      <GameplayModals
+        currentPuzzleNumber={puzzle?.puzzle_number ?? null}
+        connectToken={connectToken}
+        onClearConnectToken={() => setConnectToken(null)}
+        revealPuzzle={revealPuzzle}
+        onSetRevealPuzzle={setRevealPuzzle}
+        onShare={handleShare}
+      />
 
       <main
         ref={mainScrollRef}
