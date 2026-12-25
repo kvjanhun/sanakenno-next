@@ -51,6 +51,7 @@ export const SCREENSHOT_TARGETS: readonly ScreenshotTarget[] = [
   desk('desktop-rules-bottom', 'view-rules-bottom'),
   desk('desktop-announcement-achievement', 'view-announcement-achievement'),
   desk('desktop-hint-nudge', 'view-hint-nudge'),
+  desk('desktop-celebration', 'view-celebration-meri'),
   mob('mobile'),
   mob('mobile-light', 'theme-light'),
   mob('mobile-long-word', 'type-long-word'),
@@ -85,6 +86,8 @@ export const SCREENSHOT_TARGETS: readonly ScreenshotTarget[] = [
   mob('mobile-announcement-achievement-light', 'view-announcement-achievement-light'),
   mob('mobile-hint-nudge', 'view-hint-nudge'),
   mob('mobile-hint-nudge-light', 'view-hint-nudge-light'),
+  mob('mobile-celebration', 'view-celebration-meri'),
+  mob('mobile-celebration-light', 'view-celebration-taysikenno-light'),
 ];
 
 export function selectScreenshotTargets(rawArgs: readonly string[] = []): ScreenshotTarget[] {
@@ -342,6 +345,20 @@ export function buildTargetActionSteps(action?: string): TargetEvalStep[] {
     };
     const key = Object.keys(cmds).find((k) => action.includes(k)) ?? 'letter';
     steps.push({ expression: cmds[key] ?? cmds.letter!, awaitPromise: false, delayAfterMs: 350 });
+  } else if (action.startsWith('view-celebration')) {
+    const type = action.includes('taysikenno') ? 'taysikenno' : 'nohint-allistyttava';
+    const paletteArg = action.includes('meri') ? `, 'meri'` : '';
+    steps.push({
+      expression: `(async () => {
+        window.sanakennoCelebrate?.('${type}'${paletteArg});
+        for (let i = 0; i < 20; i++) {
+          if (document.getElementById('celebration-dialog-title')) break;
+          await new Promise((r) => setTimeout(r, 100));
+        }
+      })()`,
+      awaitPromise: true,
+      delayAfterMs: 350,
+    });
   }
 
   return steps;

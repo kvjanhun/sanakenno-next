@@ -1,3 +1,5 @@
+import { useEffect } from 'react';
+import type { ThemeId } from '@sanakenno/shared';
 import { ArchiveModal } from '../modals/ArchiveModal.js';
 import { PuzzleWordsModal } from '../modals/PuzzleWordsModal.js';
 import { RulesModal } from '../modals/RulesModal.js';
@@ -7,6 +9,9 @@ import { VersionHistoryModal } from '../modals/VersionHistoryModal.js';
 import { ConnectBanner } from '../player-sync/ConnectBanner.js';
 import { SyncModal } from '../player-sync/SyncModal.js';
 import { useAuthStore } from '../player-sync/useAuthStore.js';
+import { usePaletteStore } from '../theme/usePaletteStore.js';
+import type { CelebrationOverlayType } from './Celebration.js';
+import { useGameStore } from './useGameStore.js';
 import { useUiStore } from './useUiStore.js';
 
 export interface RevealPuzzleTarget {
@@ -39,6 +44,33 @@ export function GameplayModals({
   const showAuth = useUiStore((s) => s.showAuth);
   const shareCopied = useUiStore((s) => s.shareCopied);
   const sessionCount = useAuthStore((s) => s.sessionCount);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const previewCelebration = (
+      type: CelebrationOverlayType = 'nohint-allistyttava',
+      palette?: ThemeId,
+    ) => {
+      if (palette) {
+        usePaletteStore.getState().setLocal(palette);
+      }
+      const gameState = useGameStore.getState();
+      if (gameState.puzzle && gameState.score === 0) {
+        const previewScore =
+          type === 'taysikenno'
+            ? gameState.puzzle.max_score
+            : Math.ceil(gameState.puzzle.max_score * 0.7);
+        useGameStore.setState({ score: previewScore });
+      }
+      useUiStore.getState().setCelebration(type);
+    };
+    window.sanakennoCelebrate = previewCelebration;
+    return () => {
+      if (window.sanakennoCelebrate === previewCelebration) {
+        delete window.sanakennoCelebrate;
+      }
+    };
+  }, []);
 
   return (
     <>

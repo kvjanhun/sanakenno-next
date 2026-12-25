@@ -90,6 +90,15 @@ describe('Screenshot Targets & Runner Decomposition (Spec 28)', () => {
       'mobile-long-word-light',
     ]);
 
+    const celebrationOnly = selectScreenshotTargets(['celebration']);
+    expect(celebrationOnly.map((t) => t.name)).toEqual([
+      'desktop',
+      'desktop-celebration',
+      'mobile',
+      'mobile-celebration',
+      'mobile-celebration-light',
+    ]);
+
     expect(selectScreenshotTargets(['all'])).toHaveLength(SCREENSHOT_TARGETS.length);
   });
 
@@ -103,5 +112,7 @@ describe('Screenshot Targets & Runner Decomposition (Spec 28)', () => {
     expect(buildTargetActionSteps('view-rules')).toHaveLength(1);
     expect(buildTargetActionSteps('type-long-word')).toHaveLength(1);
     expect(buildTargetActionSteps('type-long-word-light')).toHaveLength(2);
+    expect(buildTargetActionSteps('view-celebration-meri')).toHaveLength(1);
+    expect(buildTargetActionSteps('view-celebration-taysikenno-light')).toHaveLength(2);
   });
 });

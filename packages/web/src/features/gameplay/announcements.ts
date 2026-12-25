@@ -5,8 +5,10 @@ import {
   type AchievementTier,
   type AchievementTierKey,
   type AchievementTierName,
+  type ThemeId,
 } from '@sanakenno/shared';
 import { getTierToken } from '../modals/achievementIcons.js';
+import type { CelebrationOverlayType } from './Celebration.js';
 
 export type AnnouncementKind = 'gameplay' | 'achievement';
 
@@ -49,6 +51,7 @@ declare global {
   interface Window {
     sanakennoAnnounce?: (type?: string, ...args: unknown[]) => AnnouncementInput;
     sanakennoShowHintNudge?: () => void;
+    sanakennoCelebrate?: (type?: CelebrationOverlayType, palette?: ThemeId) => void;
   }
 }
 
