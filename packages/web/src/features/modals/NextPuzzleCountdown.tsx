@@ -34,7 +34,7 @@ export function NextPuzzleCountdown({ active }: NextPuzzleCountdownProps): React
 
   return (
     <div
-      className="text-[11px] leading-none px-2 py-1 rounded-md border whitespace-nowrap"
+      className="text-[10.5px] sm:text-[11px] leading-none px-1.5 sm:px-2 py-1 rounded-md border whitespace-nowrap"
       style={{
         backgroundColor: 'var(--color-bg-primary)',
         borderColor: 'var(--color-border)',
