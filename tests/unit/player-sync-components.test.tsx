@@ -1,5 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { GameplayModals } from '../../packages/web/src/features/gameplay/GameplayModals.js';
+import { useUiStore } from '../../packages/web/src/features/gameplay/useUiStore.js';
 import { ConnectBanner } from '../../packages/web/src/features/player-sync/ConnectBanner.js';
 import { SettingsModal } from '../../packages/web/src/features/modals/SettingsModal.js';
 import { StatsModal } from '../../packages/web/src/features/modals/StatsModal.js';
@@ -9,6 +11,7 @@ import { useAuthStore } from '../../packages/web/src/features/player-sync/useAut
 describe('Player Sync UI Components', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    useUiStore.getState().resetUi();
     useAuthStore.setState({
       isLoggedIn: true,
       playerId: 42,
@@ -295,6 +298,133 @@ describe('Player Sync UI Components', () => {
       expect(screen.getByText(/Selaimen paikallinen muisti/)).toBeInTheDocument();
       expect(screen.getAllByText(/localStorage/).length).toBeGreaterThanOrEqual(1);
       expect(screen.getByText(/Tietojen poisto ja omat oikeutesi/)).toBeInTheDocument();
+    });
+
+    it('supports drill-down Takaisin asetuksiin & Escape back to SettingsModal via GameplayModals, while Sulje closes completely', async () => {
+      act(() => {
+        useUiStore.getState().setShowSettings(true);
+      });
+
+      render(
+        <GameplayModals
+          currentPuzzleNumber={1}
+          connectToken={null}
+          onClearConnectToken={vi.fn()}
+          revealPuzzle={null}
+          onSetRevealPuzzle={vi.fn()}
+          onShare={vi.fn()}
+        />,
+      );
+
+      expect(screen.getByRole('heading', { level: 2, name: 'Asetukset' })).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Hallitse synkronointia' }));
+
+      await waitFor(() => {
+        expect(
+          screen.getByRole('heading', { level: 2, name: 'Tallennus ja synkronointi' }),
+        ).toBeInTheDocument();
+      });
+
+      // Header Back button returns from SyncModal ('options') to SettingsModal
+      fireEvent.click(screen.getByRole('button', { name: 'Takaisin asetuksiin' }));
+      expect(screen.getByRole('heading', { level: 2, name: 'Asetukset' })).toBeInTheDocument();
+
+      // Re-open SyncModal -> Escape in 'options' also returns to SettingsModal
+      fireEvent.click(screen.getByRole('button', { name: 'Hallitse synkronointia' }));
+      await waitFor(() => {
+        expect(
+          screen.getByRole('heading', { level: 2, name: 'Tallennus ja synkronointi' }),
+        ).toBeInTheDocument();
+      });
+      fireEvent.keyDown(window, { key: 'Escape' });
+      expect(screen.getByRole('heading', { level: 2, name: 'Asetukset' })).toBeInTheDocument();
+
+      // Re-open SyncModal -> Sulje closes completely without reopening SettingsModal
+      fireEvent.click(screen.getByRole('button', { name: 'Hallitse synkronointia' }));
+      await waitFor(() => {
+        expect(
+          screen.getByRole('heading', { level: 2, name: 'Tallennus ja synkronointi' }),
+        ).toBeInTheDocument();
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Sulje' }));
+      expect(useUiStore.getState().showAuth).toBe(false);
+      expect(useUiStore.getState().showSettings).toBe(false);
+    });
+
+    it('submits pairing-code and email forms on Enter/submit, announces errors via role="alert", and clears errors on sub-view Takaisin synkronointiin / Escape / Takaisin', async () => {
+      const mockUseTransfer = vi.fn().mockImplementation(async (token: string) => {
+        if (token === 'bad-code') {
+          useAuthStore.setState({ error: 'Virheellinen yhdistämiskoodi' });
+        }
+      });
+      const mockSendEmail = vi.fn().mockResolvedValue(undefined);
+      useAuthStore.setState({
+        useTransfer: mockUseTransfer,
+        sendTransferEmail: mockSendEmail,
+      } as unknown as Partial<ReturnType<typeof useAuthStore.getState>>);
+      const onClose = vi.fn();
+      const onBack = vi.fn();
+
+      render(<SyncModal show={true} onClose={onClose} onBack={onBack} />);
+      await waitFor(() => {
+        expect(screen.getByText('123-456')).toBeInTheDocument();
+      });
+
+      // Accessible label query + form submit (Enter/Go on virtual keyboard) + role="alert" on error
+      const codeInput = screen.getByLabelText(/6-numeroinen koodi/i);
+      fireEvent.change(codeInput, { target: { value: 'bad-code' } });
+      fireEvent.submit(codeInput.closest('form')!);
+
+      await waitFor(() => {
+        expect(mockUseTransfer).toHaveBeenCalledWith('bad-code');
+        expect(screen.getByRole('alert')).toHaveTextContent('Virheellinen yhdistämiskoodi');
+      });
+      expect(onClose).not.toHaveBeenCalled();
+
+      // Entering email sub-view clears stale pairing error and swaps header Back to "Takaisin synkronointiin"
+      fireEvent.click(screen.getByRole('button', { name: 'Lähetä sähköpostitse' }));
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Takaisin synkronointiin' })).toBeInTheDocument();
+
+      // Submitting invalid email via <form> announces Finnish validation error via role="alert"
+      const emailInput = screen.getByLabelText('Sähköpostiosoite');
+      fireEvent.change(emailInput, { target: { value: 'virheellinen' } });
+      fireEvent.submit(emailInput.closest('form')!);
+      expect(screen.getByRole('alert')).toHaveTextContent('Tarkista sähköpostiosoite');
+
+      // Footer "Takaisin" returns to 'options' and clears the email error
+      fireEvent.click(screen.getByRole('button', { name: 'Takaisin' }));
+      expect(screen.getByText('Tämän laitteen yhdistämiskoodi')).toBeInTheDocument();
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+      expect(useAuthStore.getState().error).toBeNull();
+
+      // Re-enter email sub-view, trigger error, and press Escape -> returns to 'options' (does NOT call outer onBack/onClose) and clears error
+      fireEvent.click(screen.getByRole('button', { name: 'Lähetä sähköpostitse' }));
+      fireEvent.change(screen.getByLabelText('Sähköpostiosoite'), { target: { value: 'x' } });
+      fireEvent.submit(screen.getByLabelText('Sähköpostiosoite').closest('form')!);
+      expect(screen.getByRole('alert')).toHaveTextContent('Tarkista sähköpostiosoite');
+
+      fireEvent.keyDown(window, { key: 'Escape' });
+      expect(screen.getByText('Tämän laitteen yhdistämiskoodi')).toBeInTheDocument();
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+      expect(onBack).not.toHaveBeenCalled();
+      expect(onClose).not.toHaveBeenCalled();
+
+      // Valid email submission transitions to 'sent', and header "Takaisin synkronointiin" returns to 'options'
+      fireEvent.click(screen.getByRole('button', { name: 'Lähetä sähköpostitse' }));
+      const validEmailInput = screen.getByLabelText('Sähköpostiosoite');
+      fireEvent.change(validEmailInput, { target: { value: 'pelaaja@esimerkki.fi' } });
+      fireEvent.submit(validEmailInput.closest('form')!);
+
+      await waitFor(() => {
+        expect(mockSendEmail).toHaveBeenCalledWith('pelaaja@esimerkki.fi');
+        expect(
+          screen.getByText('Linkki lähetetty osoitteeseen pelaaja@esimerkki.fi!'),
+        ).toBeInTheDocument();
+      });
+
+      fireEvent.click(screen.getByRole('button', { name: 'Takaisin synkronointiin' }));
+      expect(screen.getByText('Tämän laitteen yhdistämiskoodi')).toBeInTheDocument();
     });
   });
 });

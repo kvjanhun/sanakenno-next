@@ -75,7 +75,7 @@ export function ModalShell({
       ref={dialogRef}
       aria-labelledby={titleId}
       tabIndex={-1}
-      className={`m-auto w-[calc(100%-2rem)] max-w-sm rounded-2xl overflow-hidden open:flex flex-col max-h-[88dvh] shadow-xl outline-none backdrop:bg-black/60 p-0 ${className}`}
+      className={`m-auto w-[calc(100%-1.5rem)] sm:w-[calc(100%-2rem)] max-w-sm rounded-2xl overflow-hidden open:flex flex-col max-h-[88dvh] shadow-xl outline-none backdrop:bg-black/60 p-0 ${className}`}
       style={{
         backgroundColor: 'var(--color-bg-primary)',
         border: 'var(--border-width) solid var(--color-border)',
@@ -103,19 +103,19 @@ export function ModalShell({
     >
       <div
         data-modal-header
-        className="px-4 py-2.5 border-b flex items-center justify-between gap-2 shrink-0"
+        className="px-4 py-2.5 border-b flex items-center justify-between gap-1.5 sm:gap-2 shrink-0"
         style={{
           backgroundColor: 'var(--color-bg-secondary)',
           borderColor: 'var(--color-border)',
         }}
       >
-        <div className="flex items-center gap-1.5 min-w-0">
+        <div className="flex items-center gap-1 min-w-0">
           {onBack && (
             <button
               type="button"
               aria-label={backLabel}
               onClick={onBack}
-              className="-ml-1.5 h-7 w-7 rounded-lg bg-transparent border-none cursor-pointer flex items-center justify-center shrink-0 transition-colors hover:bg-[var(--color-bg-primary)] active:scale-95 focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
+              className="-ml-2 -my-1 h-9 w-9 rounded-lg bg-transparent border-none cursor-pointer flex items-center justify-center shrink-0 transition-colors hover:bg-[var(--color-bg-primary)] active:scale-95 focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
               style={{ color: 'var(--color-accent)' }}
             >
               <ArrowLeftIcon size={18} />
@@ -123,20 +123,20 @@ export function ModalShell({
           )}
           <h2
             id={titleId}
-            className="text-base font-semibold leading-tight truncate m-0"
+            className="min-w-0 text-[15px] sm:text-base font-semibold leading-tight break-words m-0"
             style={{ color: 'var(--color-text-primary)' }}
           >
             {title}
           </h2>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
           {headerMeta}
           <button
             type="button"
             aria-label="Sulje"
             onClick={onClose}
-            className="-mr-1 h-7 w-7 rounded-lg bg-transparent border-none cursor-pointer flex items-center justify-center shrink-0 transition-colors hover:bg-[var(--color-bg-primary)] active:scale-95 focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
+            className="-mr-2 -my-1 h-9 w-9 rounded-lg bg-transparent border-none cursor-pointer flex items-center justify-center shrink-0 transition-colors hover:bg-[var(--color-bg-primary)] active:scale-95 focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
             style={{ color: 'var(--color-text-secondary)' }}
           >
             <CloseIcon size={18} strokeWidth={2.25} />

@@ -1,9 +1,10 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ArchiveResponse } from '@sanakenno/shared';
 import { ArchiveModal } from '../../packages/web/src/features/modals/ArchiveModal.js';
 import { ModalShell } from '../../packages/web/src/features/modals/ModalShell.js';
+import { NextPuzzleCountdown } from '../../packages/web/src/features/modals/NextPuzzleCountdown.js';
 import { PuzzleWordsModal } from '../../packages/web/src/features/modals/PuzzleWordsModal.js';
 import { SettingsModal } from '../../packages/web/src/features/modals/SettingsModal.js';
 import { isPuzzleRevealed } from '../../packages/web/src/features/gameplay/storage.js';
@@ -154,6 +155,93 @@ describe('SettingsModal, ModalShell native <dialog>, and live OS theme reactivit
     // Escape / cancel event invokes onClose
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(onClose2).toHaveBeenCalledTimes(2);
+  });
+
+  it('orders accessible Back, untruncated title heading, headerMeta countdown, and Sulje controls inside [data-modal-header] and routes Back/Escape/Close independently', () => {
+    const onClose = vi.fn();
+    const onBack = vi.fn();
+    const onEscape = vi.fn();
+
+    const { rerender } = render(
+      <ModalShell
+        show={true}
+        title="Pelin säännöt"
+        titleId="rules-hdr-title"
+        onClose={onClose}
+        onBack={onBack}
+        onEscape={onEscape}
+        headerMeta={<NextPuzzleCountdown active={false} />}
+      >
+        <p>Sisältö</p>
+      </ModalShell>,
+    );
+
+    const dialog = screen.getByRole('dialog', { name: 'Pelin säännöt' });
+    const header = dialog.querySelector('[data-modal-header]') as HTMLElement | null;
+    expect(header).not.toBeNull();
+
+    // Default backLabel ('Takaisin arkistoon'), full heading, countdown meta, and 'Sulje' coexist inside [data-modal-header] in sequential DOM order
+    const backBtn = within(header!).getByRole('button', { name: 'Takaisin arkistoon' });
+    const heading = within(header!).getByRole('heading', { level: 2, name: 'Pelin säännöt' });
+    const countdownMeta = within(header!).getByText(/Seuraava kenno:/);
+    const closeBtn = within(header!).getByRole('button', { name: 'Sulje' });
+
+    expect(backBtn.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    expect(heading.compareDocumentPosition(countdownMeta) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    expect(countdownMeta.compareDocumentPosition(closeBtn) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+
+    fireEvent.click(backBtn);
+    expect(onBack).toHaveBeenCalledTimes(1);
+    expect(onClose).not.toHaveBeenCalled();
+
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(onEscape).toHaveBeenCalledTimes(1);
+    expect(onClose).not.toHaveBeenCalled();
+
+    fireEvent.click(closeBtn);
+    expect(onClose).toHaveBeenCalledTimes(1);
+
+    // Custom backLabel updates accessible name, and omitting onBack removes Back button cleanly while keeping heading + headerMeta + Close
+    rerender(
+      <ModalShell
+        show={true}
+        title="Pelin säännöt"
+        titleId="rules-hdr-title"
+        onClose={onClose}
+        onBack={onBack}
+        backLabel="Takaisin asetuksiin"
+        headerMeta={<NextPuzzleCountdown active={false} />}
+      >
+        <p>Sisältö</p>
+      </ModalShell>,
+    );
+    expect(
+      within(header!).getByRole('button', { name: 'Takaisin asetuksiin' }),
+    ).toBeInTheDocument();
+
+    rerender(
+      <ModalShell
+        show={true}
+        title="Pelin säännöt"
+        titleId="rules-hdr-title"
+        onClose={onClose}
+        headerMeta={<NextPuzzleCountdown active={false} />}
+      >
+        <p>Sisältö</p>
+      </ModalShell>,
+    );
+    expect(within(header!).queryByRole('button', { name: /Takaisin/ })).not.toBeInTheDocument();
+    expect(
+      within(header!).getByRole('heading', { level: 2, name: 'Pelin säännöt' }),
+    ).toBeInTheDocument();
+    expect(within(header!).getByText(/Seuraava kenno:/)).toBeInTheDocument();
+    expect(within(header!).getByRole('button', { name: 'Sulje' })).toBeInTheDocument();
   });
 
   it('closes only the nested confirm <dialog> on Escape inside ArchiveModal without closing ArchiveModal itself', async () => {

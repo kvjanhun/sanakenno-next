@@ -1,4 +1,5 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
+import { ShareIcon } from './icons.js';
 
 export type CelebrationOverlayType = 'allistyttava' | 'nohint-allistyttava' | 'taysikenno';
 
@@ -27,13 +28,41 @@ export function Celebration({
   onClose,
   onShare,
 }: CelebrationProps): React.JSX.Element | null {
+  const dialogRef = useRef<HTMLDialogElement | null>(null);
+  const pointerDownTargetRef = useRef<EventTarget | null>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
   const autoCloseMs = type === 'taysikenno' ? 8000 : 5000;
 
   useEffect(() => {
     if (!show || !type) return;
-    const timer = setTimeout(onClose, autoCloseMs);
+    const timer = setTimeout(() => {
+      onCloseRef.current();
+    }, autoCloseMs);
     return () => clearTimeout(timer);
-  }, [type, onClose, autoCloseMs, show]);
+  }, [show, type, autoCloseMs]);
+
+  useEffect(() => {
+    if (!show || !type) return;
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    if (!dialog.open) {
+      dialog.showModal();
+    }
+    dialog.focus({ preventScroll: true });
+
+    return () => {
+      if (dialog.open) {
+        dialog.close();
+      }
+      if (opener && document.contains(opener)) {
+        opener.focus({ preventScroll: true });
+      }
+    };
+  }, [show, type]);
 
   if (!show || !type) return null;
 
@@ -64,52 +93,74 @@ export function Celebration({
 
   const handleShare = (): void => {
     onShare();
-    onClose();
+    onCloseRef.current();
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center"
+    <dialog
+      ref={dialogRef}
+      aria-labelledby="celebration-dialog-title"
+      aria-describedby="celebration-dialog-desc"
+      tabIndex={-1}
+      className={`m-auto w-[calc(100%-1.5rem)] sm:w-[calc(100%-2rem)] max-w-sm rounded-2xl p-0 overflow-visible open:block shadow-xl outline-none backdrop:bg-black/60 ${config.cardClass}`}
       style={{
-        backgroundColor: 'rgb(0 0 0 / 0.5)',
+        backgroundColor: 'var(--color-bg-primary)',
+        color: 'var(--color-text-primary)',
       }}
-      onClick={onClose}
+      onCancel={(e) => {
+        e.preventDefault();
+        onCloseRef.current();
+      }}
+      onPointerDown={(e) => {
+        pointerDownTargetRef.current = e.target;
+      }}
+      onMouseDown={(e) => {
+        pointerDownTargetRef.current = e.target;
+      }}
+      onClick={(e) => {
+        const startedInside =
+          pointerDownTargetRef.current !== null && pointerDownTargetRef.current !== e.currentTarget;
+        pointerDownTargetRef.current = null;
+        if (e.target === e.currentTarget && !startedInside) {
+          onCloseRef.current();
+        }
+      }}
     >
-      <div
-        className={`rounded-xl p-8 max-w-sm w-full mx-4 shadow-lg text-center ${config.cardClass}`}
-        style={{
-          backgroundColor: 'var(--color-bg-primary)',
-          color: 'var(--color-text-primary)',
-        }}
-        onClick={(e) => e.stopPropagation()}
-        role="dialog"
-        aria-modal="true"
-        aria-label={config.title}
-      >
-        <h2 className="text-2xl font-bold mb-2">{config.title}</h2>
-        <p className="text-sm mb-4" style={{ color: 'var(--color-text-secondary)' }}>
+      <div className="p-6 text-center">
+        <h2
+          id="celebration-dialog-title"
+          className="text-xl sm:text-2xl font-bold leading-snug break-words m-0 mb-2"
+        >
+          {config.title}
+        </h2>
+        <p
+          id="celebration-dialog-desc"
+          className="text-sm m-0 mb-4"
+          style={{ color: 'var(--color-text-secondary)' }}
+        >
           {config.description}
         </p>
-        <p className="text-lg font-semibold mb-6">
+        <p className="text-lg font-semibold tabular-nums m-0 mb-5">
           {score}/{config.target} pistettä
         </p>
 
-        <div className="flex gap-3 justify-center">
+        <div className="flex flex-wrap gap-2.5 justify-center">
           <button
             type="button"
             onClick={handleShare}
-            className="px-4 py-2 rounded-lg font-semibold cursor-pointer border-none"
+            className="min-h-10 px-4 py-2 rounded-lg text-sm font-semibold cursor-pointer border-none inline-flex items-center justify-center gap-2 transition-opacity hover:opacity-90 active:scale-95 focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
             style={{
               backgroundColor: 'var(--color-accent)',
               color: 'var(--color-on-accent)',
             }}
           >
-            Jaa tulos
+            <ShareIcon size={15} strokeWidth={2.5} />
+            <span>Jaa tulos</span>
           </button>
           <button
             type="button"
-            onClick={onClose}
-            className="px-4 py-2 rounded-lg font-semibold cursor-pointer"
+            onClick={() => onCloseRef.current()}
+            className="min-h-10 px-4 py-2 rounded-lg text-sm font-semibold cursor-pointer inline-flex items-center justify-center transition-opacity hover:opacity-90 active:scale-95 focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
             style={{
               backgroundColor: 'var(--color-bg-secondary)',
               color: 'var(--color-text-primary)',
@@ -120,6 +171,6 @@ export function Celebration({
           </button>
         </div>
       </div>
-    </div>
+    </dialog>
   );
 }

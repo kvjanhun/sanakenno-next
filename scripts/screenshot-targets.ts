@@ -51,6 +51,8 @@ export const SCREENSHOT_TARGETS: readonly ScreenshotTarget[] = [
   desk('desktop-rules-bottom', 'view-rules-bottom'),
   desk('desktop-announcement-achievement', 'view-announcement-achievement'),
   desk('desktop-hint-nudge', 'view-hint-nudge'),
+  desk('desktop-celebration', 'view-celebration-meri'),
+  desk('desktop-puzzle-words', 'view-puzzle-words'),
   mob('mobile'),
   mob('mobile-light', 'theme-light'),
   mob('mobile-long-word', 'type-long-word'),
@@ -85,6 +87,10 @@ export const SCREENSHOT_TARGETS: readonly ScreenshotTarget[] = [
   mob('mobile-announcement-achievement-light', 'view-announcement-achievement-light'),
   mob('mobile-hint-nudge', 'view-hint-nudge'),
   mob('mobile-hint-nudge-light', 'view-hint-nudge-light'),
+  mob('mobile-celebration', 'view-celebration-meri'),
+  mob('mobile-celebration-light', 'view-celebration-taysikenno-light'),
+  mob('mobile-puzzle-words', 'view-puzzle-words'),
+  mob('mobile-puzzle-words-light', 'view-puzzle-words-light'),
 ];
 
 export function selectScreenshotTargets(rawArgs: readonly string[] = []): ScreenshotTarget[] {
@@ -342,6 +348,84 @@ export function buildTargetActionSteps(action?: string): TargetEvalStep[] {
     };
     const key = Object.keys(cmds).find((k) => action.includes(k)) ?? 'letter';
     steps.push({ expression: cmds[key] ?? cmds.letter!, awaitPromise: false, delayAfterMs: 350 });
+  } else if (action.startsWith('view-celebration')) {
+    const type = action.includes('taysikenno') ? 'taysikenno' : 'nohint-allistyttava';
+    const paletteArg = action.includes('meri') ? `, 'meri'` : '';
+    steps.push({
+      expression: `(async () => {
+        window.sanakennoCelebrate?.('${type}'${paletteArg});
+        for (let i = 0; i < 20; i++) {
+          if (document.getElementById('celebration-dialog-title')) break;
+          await new Promise((r) => setTimeout(r, 100));
+        }
+      })()`,
+      awaitPromise: true,
+      delayAfterMs: 350,
+    });
+  } else if (action.startsWith('view-puzzle-words')) {
+    const seedFoundState = `
+      const sampleFound = JSON.stringify({
+        foundWords: ['aasi', 'aika', 'aksiaalinen', 'asiaaine', 'islanninkielinen', 'kana', 'kansalainen', 'sana'],
+        score: 84, hintsUnlocked: [], startedAt: 1000, totalPausedMs: 0, scoreBeforeHints: null,
+      });
+      window.localStorage.setItem('sanakenno_state_1', sampleFound);
+      window.localStorage.setItem('sanakenno_state_2', sampleFound);
+      const origFetch = window.fetch.bind(window);
+      window.fetch = async (input, init) => {
+        const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+        if (url.includes('/api/player/')) {
+          return new Response('{}', { status: 200, headers: { 'Content-Type': 'application/json' } });
+        }
+        const m = url.match(/\\/api\\/puzzle\\/(\\d+)\\/words/);
+        if (m) {
+          const res = await origFetch(input, init);
+          if (res.ok) return res;
+          const slot = Number(m[1]);
+          return new Response(JSON.stringify({
+            puzzle_number: slot,
+            display_number: 2,
+            center: 'a',
+            letters: ['e', 'i', 'k', 'l', 'n', 's'],
+            words: [
+              'aasi', 'aasialainen', 'aika', 'aikalainen', 'aksiaalinen', 'anniskella',
+              'asia-aine', 'ikinaisellinen', 'islanninkielinen', 'kaikki', 'kaksikielinen',
+              'kala', 'kana', 'kannakselainen', 'kansalainen', 'laina-aika', 'lasi', 'sana',
+            ],
+            max_score: 164,
+          }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+        }
+        return origFetch(input, init);
+      };
+    `;
+    const revealPastWords = `
+      for (let i = 0; i < 20; i++) {
+        if (document.querySelector('[data-testid^="archive-entry-"]')) break;
+        await new Promise((r) => setTimeout(r, 100));
+      }
+      document.querySelector('button[aria-label="Edellinen kenno"]')?.click();
+      await new Promise((r) => setTimeout(r, 100));
+      const revealBtn = Array.from(document.querySelectorAll('button')).find(
+        (b) => b.textContent?.includes('Näytä vastaukset') || b.textContent?.includes('Katso vastaukset'),
+      );
+      revealBtn?.click();
+      await new Promise((r) => setTimeout(r, 100));
+      const confirmBtn = Array.from(document.querySelectorAll('button')).find((b) =>
+        b.textContent?.includes('Paljasta vastaukset'),
+      );
+      confirmBtn?.click();
+      for (let i = 0; i < 30; i++) {
+        if (document.querySelector('#puzzle-words-tabpanel li')) break;
+        await new Promise((r) => setTimeout(r, 100));
+      }
+    `;
+    steps.push({
+      expression: `(async () => {
+        ${seedFoundState}
+        await (${openDialogScript('Arkisto', revealPastWords)});
+      })()`,
+      awaitPromise: true,
+      delayAfterMs: 400,
+    });
   }
 
   return steps;

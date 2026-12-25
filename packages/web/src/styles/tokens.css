@@ -317,15 +317,16 @@ html {
 @keyframes celebration-glow {
   0%,
   100% {
-    box-shadow: 0 0 8px rgba(255, 100, 62, 0.3);
+    box-shadow: 0 0 8px color-mix(in srgb, var(--color-accent) 30%, transparent);
   }
   50% {
-    box-shadow: 0 0 20px rgba(255, 100, 62, 0.6);
+    box-shadow: 0 0 20px color-mix(in srgb, var(--color-accent) 60%, transparent);
   }
 }
 
 .celebration-card {
   border: var(--border-width-strong) solid var(--color-accent);
+  box-shadow: 0 0 12px color-mix(in srgb, var(--color-accent) 35%, transparent);
   animation: celebration-glow 2s ease-in-out infinite;
 }
 
@@ -333,20 +334,26 @@ html {
   0%,
   100% {
     box-shadow:
-      0 0 12px rgba(255, 100, 62, 0.4),
-      0 0 24px rgba(255, 180, 60, 0.2);
+      0 0 12px color-mix(in srgb, var(--color-accent) 40%, transparent),
+      0 0 24px color-mix(in srgb, var(--color-tier-gold) 22%, transparent);
   }
   50% {
     box-shadow:
-      0 0 28px rgba(255, 100, 62, 0.7),
-      0 0 48px rgba(255, 180, 60, 0.4);
+      0 0 28px color-mix(in srgb, var(--color-accent) 70%, transparent),
+      0 0 48px color-mix(in srgb, var(--color-tier-gold) 40%, transparent);
   }
 }
 
 .celebration-card-intense {
-  position: relative;
   border: 1.5px solid var(--color-accent);
+  box-shadow:
+    0 0 16px color-mix(in srgb, var(--color-accent) 45%, transparent),
+    0 0 28px color-mix(in srgb, var(--color-tier-gold) 25%, transparent);
   animation: celebration-glow-intense 2s ease-in-out infinite;
+}
+
+.celebration-card-intense:not(dialog) {
+  position: relative;
 }
 
 .celebration-card-intense::before {
@@ -355,7 +362,12 @@ html {
   inset: -1.5px;
   border-radius: inherit;
   padding: 1.5px;
-  background: linear-gradient(135deg, var(--color-accent), #ffb43c, var(--color-accent));
+  background: linear-gradient(
+    135deg,
+    var(--color-accent),
+    var(--color-tier-gold),
+    var(--color-accent)
+  );
   mask:
     linear-gradient(#fff 0 0) content-box,
     linear-gradient(#fff 0 0);
@@ -390,7 +402,9 @@ html {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .word-cursor {
+  .word-cursor,
+  .celebration-card,
+  .celebration-card-intense {
     animation: none;
   }
 }
