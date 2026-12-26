@@ -375,6 +375,27 @@ describe('Architectural Fitness Guardrails', () => {
       '/Users/',
     );
 
+    const loopSkill = fs.readFileSync(path.join(skillsDir, 'autonomous-loop', 'SKILL.md'), 'utf8');
+    expect(loopSkill).toContain('Models: balanced');
+    expect(loopSkill).toContain('gemini-helium-high');
+    expect(loopSkill).toContain('builder-r<k>');
+    expect(loopSkill).toContain('verifier-r<k>');
+    expect(loopSkill).toContain('check:round');
+    expect(loopSkill).toContain('How to Verify on Staging');
+    expect(loopSkill).toMatch(/Never route any loop role.*\*flash\*.*-\s*low/is);
+
+    const rootPkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')) as {
+      scripts?: Record<string, string>;
+    };
+    expect(rootPkg.scripts?.['check:round']).toContain('test:arch');
+
+    const vitestConfig = fs.readFileSync(path.join(ROOT, 'vitest.config.ts'), 'utf8');
+    expect(vitestConfig).toContain("name: 'node'");
+    expect(vitestConfig).toContain("environment: 'node'");
+    expect(vitestConfig).toContain("name: 'jsdom'");
+    expect(vitestConfig).toContain("environment: 'jsdom'");
+    expect(typeof window).toBe('undefined');
+
     const envJsonPath = path.join(ROOT, '.agents/environment.json');
     expect(fs.existsSync(envJsonPath), '.agents/environment.json must exist').toBe(true);
     const envConfig = JSON.parse(fs.readFileSync(envJsonPath, 'utf8')) as { install?: unknown };

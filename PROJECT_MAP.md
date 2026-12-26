@@ -50,9 +50,9 @@ sanakenno.fi/
           theme/             # 6-palette CSS custom property theme system (usePaletteStore, reactive OS matchMedia useThemePreferenceStore, preference-sync, ThemeSelector, ThemeToggle)
         styles/              # CSS custom property design tokens (light/dark `color-scheme`, --color-*, --border-width*, --word-cursor-width, --font-*, @theme --default-border-width, @custom-variant dark, @source admin)
   tests/
-    architecture.test.ts     # Mechanical boundary & monolith guardrails
-    integration/             # In-memory Kysely SQLite + Hono testClient specs + edge middleware + migration tests
-    unit/                    # Fast Vitest + React Testing Library component & gameplay flow specs
+    architecture.test.ts     # Mechanical boundary & monolith guardrails (Vitest `arch` node project)
+    integration/             # In-memory Kysely SQLite + Hono testClient specs + edge middleware + migration tests (Vitest `node` project)
+    unit/                    # Fast Vitest + React Testing Library component & gameplay flow specs (Vitest `jsdom` project)
 ```
 
 ---

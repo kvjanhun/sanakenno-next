@@ -13,11 +13,12 @@
     "lint": "eslint . && prettier --check .",
     "format": "prettier --write .",
     "test:arch": "vitest run tests/architecture.test.ts",
-    "test:unit": "vitest run --exclude tests/architecture.test.ts",
-    "test:coverage": "vitest run --coverage --exclude tests/architecture.test.ts",
+    "test:unit": "vitest run --project node --project jsdom",
+    "test:coverage": "vitest run --coverage --project node --project jsdom",
     "screenshot": "tsx scripts/screenshot.ts",
     "db:seed": "pnpm --filter @sanakenno/server db:seed",
     "check:ci": "pnpm run typecheck && pnpm run lint && pnpm run test:arch && pnpm run test:unit && pnpm run build",
+    "check:round": "pnpm run format && pnpm run typecheck && pnpm run lint && pnpm run test:arch",
     "check:agent": "pnpm run format && pnpm run typecheck && pnpm run lint && pnpm run test:arch && pnpm run test:unit && pnpm run build"
   },
   "pnpm": {

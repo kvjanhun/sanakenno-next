@@ -9,7 +9,7 @@ This repository is operated **agent-first**. You (the agent) work autonomously i
 1. **No Code Without an Approved Spec:**
    - Every non-trivial change starts as a spec file in [`specs/`](specs/00-backlog.md) with `Status: approved`.
    - If a spec is `draft` or underspecified, refine it first (use `/grill-me` or the `spec-next` skill) and stop for sign-off.
-   - **Frame-Authorized Exception (`autonomous-loop`):** When the user explicitly invokes the `autonomous-loop` skill with a Frame, approving that Frame substitutes for per-round spec sign-off only while every accepted change passes the independent `@skeptic` evidence gate, `pnpm run check:agent`, visual verification (when UI/CSS is touched), and independent `@verifier` (`critic-audit`) — landing strictly in a **draft PR** on a feature branch (never `main`).
+   - **Frame-Authorized Exception (`autonomous-loop`):** When the user explicitly invokes the `autonomous-loop` skill with a Frame, approving that Frame substitutes for per-round spec sign-off only while every accepted round passes the independent `@skeptic` evidence gate, per-round `pnpm run check:round` + targeted tests, visual verification (when UI/CSS is touched), and independent `@verifier` (`critic-audit`), followed by full `pnpm run check:agent` before delivery — landing strictly in a **draft PR** on a feature branch (never `main`).
 2. **Scoped Execution (Targeted `isolated` vs. Sequential Approved Queue):**
    - **Targeted / `isolated` spec:** When asked to execute a specific spec (or one marked `Execution: isolated`), check out its unique `Branch: spec/NN-<slug>` from `origin/main` and implement **only** that spec—do not absorb other `approved` specs from `specs/00-backlog.md`.
    - **Sequential queue:** When asked to execute the approved queue, execute sequential `approved` specs continuously back-to-back on one queue branch (`spec/NN-<slug>` or `spec/NN-MM-queue`, one atomic commit per spec) without pausing for human approval between slices, stopping only when every queued `approved` spec reaches `shipped` or an unresolvable product/UX contradiction forces a human decision.
@@ -54,6 +54,7 @@ Enforced mechanically by [`tests/architecture.test.ts`](tests/architecture.test.
 
 ```sh
 pnpm run check:agent     # Full mechanical gate: typecheck + lint + test:arch + test:unit + build
+pnpm run check:round     # Fast per-round gate: format + typecheck + lint + test:arch (pair with targeted vitest run)
 pnpm run test:arch       # Run architectural fitness tests only
 pnpm run test:unit       # Run Vitest unit + in-memory SQLite integration tests
 pnpm run screenshot      # Capture baseline desktop (1280px) & mobile (390px) screenshots (pass area/modal filters e.g. `settings sync` or `all`)
